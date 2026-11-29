@@ -1,0 +1,268 @@
+/* Typesetting inside panes. The editable text stays on a single stable plane. */
+.md-live .cm-md-h1, .md-live .cm-md-h2, .ai-markdown :is(h1, h2) {
+  color: var(--ink);
+  font-family: var(--font-display);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.md-live .cm-md-h1 {
+  font-size: clamp(30px, 6.5cqi, 54px);
+  line-height: 1.08;
+  font-weight: 750;
+  padding-block: 0.32em 0.22em;
+}
+
+.md-live .cm-md-h2 {
+  font-size: clamp(23px, 4.2cqi, 32px);
+  font-weight: 650;
+  padding-block: 0.75em 0.14em;
+}
+
+.md-live .cm-md-h3 {
+  font-family: var(--font-ui);
+  font-weight: 650;
+}
+
+.md-live .cm-md-quote {
+  border-left: 3px double var(--text-dim);
+  padding-inline-start: 16px;
+}
+
+.cm-md-listmark { font-variant-numeric: tabular-nums; }
+.cm-md-bullet::after { width: 7px; height: 3px; transform: skew(-28deg); }
+.cm-md-check.is-checked::after { border-color: var(--surface); }
+.cm-md-code-copy:hover { color: var(--bg); text-decoration: underline; }
+.md-live .cm-md-hr i { background: linear-gradient(to right, var(--ink) 0 2.5em, var(--rule) 2.5em 100%); }
+.md-live .cm-md-table th { color: var(--ink); font-size: 11px; }
+
+/* A three-plane folded sheet, seen only while the transcript is empty. */
+.ai-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 100%;
+  padding: 8px;
+  gap: clamp(6px, 2.8cqi, 18px);
+  text-align: center;
+}
+
+.ai-empty p {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: clamp(12px, 2.5cqi, 15px);
+}
+
+.ai-empty-figure {
+  position: relative;
+  display: block;
+  width: clamp(90px, 34cqi, 195px);
+  aspect-ratio: 2 / 1;
+  background:
+    linear-gradient(to right, transparent, var(--rule), transparent) center 67% / 100% 1px no-repeat,
+    linear-gradient(to bottom, transparent, var(--rule), transparent) 60% 50% / 1px 100% no-repeat;
+  perspective: 350px;
+}
+
+.ai-empty-figure i {
+  --plane-angle: -14deg;
+  --plane-rise: 0%;
+  position: absolute;
+  inset: 18% 23% 18% 20%;
+  clip-path: polygon(0 76%, 68% 0, 100% 27%, 47% 100%);
+  background: linear-gradient(125deg, var(--ink) 0 46%, var(--text-dim) 46% 64%, var(--ink) 64%);
+  transform: translateY(var(--plane-rise)) rotateY(var(--plane-angle)) rotateZ(-10deg);
+}
+
+.ai-empty-figure i:nth-child(1) {
+  --plane-angle: -32deg;
+  --plane-rise: 28%;
+  background: repeating-linear-gradient(142deg, var(--text-faint) 0 1px, transparent 1px 3px);
+}
+
+.ai-empty-figure i:nth-child(2) {
+  --plane-rise: 12%;
+  background: linear-gradient(125deg, var(--surface-sunken) 45%, var(--text-faint) 45% 65%, var(--surface-sunken) 65%);
+}
+
+.ai-chat-bar {
+  justify-content: start;
+  min-height: 40px;
+  padding-inline: clamp(10px, 3cqi, 24px);
+  border-bottom: 1px solid var(--rule);
+}
+
+.ai-chat-bar::before {
+  content: '';
+  width: 13px;
+  height: 12px;
+  background: repeating-linear-gradient(116deg, transparent 0 3px, var(--ink) 3px 5px);
+}
+
+.ai-chat-bar .ai-select { max-width: min(100%, 32ch); background: transparent; }
+.ai-select { font-family: var(--font-ui); border-radius: 0; }
+.ai-chat-bar .ai-select, .ai-provider-row small { font-variant-numeric: tabular-nums; }
+.ai-select option { color: var(--text); background: var(--surface); }
+
+.ai-messages, .ai-note-content { padding: 18px clamp(12px, 4.3cqi, 44px); }
+.ai-message { max-width: 70ch; padding-block: 8px 16px; }
+.ai-message header { justify-content: start; gap: 6px; }
+.ai-message header .text-btn { margin-inline-start: auto; }
+.ai-message header > span {
+  min-width: 0;
+  padding: 1px 0;
+  font: 550 11px/1.5 var(--font-mono);
+  color: var(--text-dim);
+}
+
+.ai-message.is-user {
+  padding: 10px 14px;
+  border: 0;
+  border-left: 2px solid var(--ink);
+  background: color-mix(in srgb, var(--surface-sunken) 74%, transparent);
+}
+
+.ai-message.is-assistant header > span {
+  padding: 2px 7px;
+  color: var(--surface);
+  background: var(--ink);
+}
+
+.ai-markdown { line-height: 1.8; }
+.ai-markdown :is(h1, h2, h3) { line-height: 1.22; margin-block: 1.2em 0.35em; }
+.ai-markdown h1 { font-size: clamp(24px, 5cqi, 35px); }
+.ai-markdown h2 { font-size: clamp(20px, 4cqi, 27px); }
+.ai-markdown h3 { font-size: 1.1em; }
+.ai-markdown :is(ol, ul) { padding-inline-start: 1.45em; }
+.ai-markdown pre { border-left-color: var(--ink); font: 12px/1.6 var(--font-mono); }
+.ai-markdown a { color: var(--ink); text-underline-offset: 3px; }
+.ai-markdown .katex-display { overflow: auto hidden; }
+
+.ai-compose {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 65%;
+  overflow-y: auto;
+  border-top: 1px solid var(--rule);
+  background: var(--surface);
+  padding: 10px clamp(8px, 2.6cqi, 18px);
+  gap: 6px;
+}
+
+.ai-compose textarea {
+  background: var(--bg);
+  border: 0;
+  border-left: 2px solid var(--text-faint);
+  min-height: 42px;
+  padding: 8px 10px;
+  font: 14px/1.55 var(--font-ui);
+}
+
+.ai-compose textarea:focus { outline: 0; border-left-color: var(--ink); }
+.ai-compose textarea::placeholder { color: var(--text-dim); }
+.ai-compose .ai-actions { gap: 5px 8px; }
+.ai-compose .ai-actions :is(.btn, .ai-select, .text-btn) {
+  min-height: 26px;
+  font-size: 11px;
+  letter-spacing: 0;
+  padding: 3px 7px;
+}
+
+.ai-search-toggle[aria-pressed='true'] {
+  color: var(--surface);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.ai-context { border: 1px solid var(--rule); padding: 4px 10px 10px; }
+.ai-context label { min-height: 25px; border-bottom: 1px solid var(--rule-soft); }
+.ai-context legend { padding-inline: 4px; font-weight: 600; }
+.ai-context small { color: var(--text-dim); }
+.ai-operation-item { padding: 10px 12px; border-color: var(--rule); border-inline-start: 3px double var(--ink); }
+.ai-operation-item > span:first-child { font-weight: 650; }
+.ai-operation-preview summary { cursor: pointer; font-size: 12px; }
+.ai-operation-links button { text-decoration: underline; text-underline-offset: 3px; }
+.ai-provider-row { border-top: 1px solid var(--rule); border-bottom: 0; padding-block: 12px; }
+.ai-provider-row strong { font-family: var(--font-display); font-size: 18px; }
+.ai-provider-row small { font-family: var(--font-mono); font-size: 11px; }
+.ai-provider-form .link-field :is(input, select), .ai-dialog textarea { font-size: 14px; }
+.ai-selection { border-color: var(--ink); padding: 8px 12px; background: var(--bg); }
+.ai-annotation-search { padding-block: 8px; border-bottom: 1px solid var(--rule); }
+
+/* The annotation ink remains identifiable on light documents and dark canvases. */
+.excerpt-pin { --excerpt-color: var(--note); }
+.excerpt-pin:is(:hover, :focus-visible) { color: var(--surface); background: var(--note); }
+.excerpt-highlight {
+  background: color-mix(in srgb, var(--note) 14%, transparent);
+  box-shadow: inset 0 -1px var(--note);
+}
+.excerpt-region, .image-region {
+  background: color-mix(in srgb, var(--note) 14%, transparent);
+  border-color: var(--note);
+}
+.document-excerpt-layer .excerpt-pin {
+  color: #315d74;
+  background: #f4f5f7;
+}
+.document-excerpt-layer .excerpt-pin:is(:hover, :focus-visible) {
+  color: #fff;
+  background: #315d74;
+}
+.map-canvas .map-node-annotated { box-shadow: inset 0 -2px var(--note); }
+.video-excerpt-track input { accent-color: #bac8e5; }
+.quote-menu { box-shadow: 3px 4px 0 color-mix(in srgb, var(--ink) 18%, transparent); }
+.quote-btn:is(:hover, :focus-visible), .quote-dismiss:is(:hover, :focus-visible) {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* The stage and its instruments frame original file colors. */
+.doc-bar, .embed-bar {
+  height: 36px;
+  padding-inline: 8px;
+  background: var(--surface);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.doc-btn { flex-shrink: 0; white-space: nowrap; }
+.doc-btn.is-active, .doc-btn:not(:disabled):hover { border-color: var(--ink); color: var(--surface); background: var(--ink); }
+.doc-meta { color: var(--text-dim); font-family: var(--font-mono); }
+.doc-view :is(.image-stage, .pdf-scroll, .docx-scroll, .pptx-scroll) {
+  background-image: radial-gradient(circle, var(--rule) 0.65px, transparent 0.8px);
+  background-size: 12px 12px;
+}
+.doc-view .image-stage { background-color: var(--surface-sunken); }
+.has-workspace-background .has-page-wallpaper :is(.image-stage, .pdf-scroll, .docx-scroll, .pptx-scroll) { background: transparent; }
+.doc-view :is(.pdf-page, .image-transform img, .pptx-preview-slide-wrapper),
+.docx-doc .docx-wrapper > section.docx {
+  box-shadow: 0 0 0 1px rgb(35 38 42 / 20%), 2px 5px 12px rgb(14 15 17 / 10%);
+}
+.pdf-text-layer ::selection { color: transparent; background: rgb(80 99 146 / 32%); }
+.docx-doc { color-scheme: light; }
+.docx-doc table { border-color: #d2d4d7; }
+.web-placeholder {
+  overflow: auto;
+  justify-content: safe center;
+  padding: clamp(16px, 5cqi, 48px);
+  background: linear-gradient(134deg, transparent 73%, var(--bg) 73%), var(--surface);
+}
+.web-placeholder h2, .bookmark-view h2 { font-weight: 670; overflow-wrap: anywhere; }
+.web-url, .bookmark-url { color: var(--text-dim); }
+.web-slot .browser-page-actions select { border-color: var(--rule); }
+.video-stage { padding: clamp(0px, 1cqi, 12px); }
+
+@container (max-width: 360px) {
+  .ai-chat-bar { gap: 5px; padding: 4px 8px; }
+  .ai-chat-bar .ai-select { flex: 1 1 0; }
+  .ai-messages { padding: 10px; }
+  .ai-compose .ai-actions { gap: 3px; }
+  .ai-compose .ai-actions :is(.ai-select, .btn, .text-btn) { padding-inline: 5px; }
+  .doc-bar { padding-inline: 2px; }
+  .ai-empty-figure { width: 86px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ai-empty-figure i { transition: transform 300ms var(--ease-out); }
+  .ai-chat:focus-within .ai-empty-figure i:first-child { --plane-rise: 40%; }
+  .ai-chat:focus-within .ai-empty-figure i:last-child { --plane-angle: -26deg; --plane-rise: -10%; }
+}

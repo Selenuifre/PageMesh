@@ -1,0 +1,413 @@
+.map-editor {
+  --map-grid: color-mix(in srgb, var(--ink) 9%, transparent);
+  position: relative;
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.map-workspace {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.map-workspace > .map-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.map-tools {
+  --map-rail: #202124;
+  --map-tool-ink: #e5e6e8;
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: 0 0 44px;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid #47494e;
+  background: var(--map-rail);
+}
+
+.map-tools.is-collapsed {
+  position: absolute;
+  inset: 7px auto auto 0;
+  border: 1px solid var(--rule);
+  border-left: 0;
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.map-tool-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 4px;
+  border-bottom: 1px solid #47494e;
+}
+
+.map-tools.is-collapsed .map-tool-toggle {
+  padding: 2px;
+  border: 0;
+}
+
+.map-tool-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+  padding: 4px 3px;
+  scrollbar-width: thin;
+  scrollbar-color: #62646a transparent;
+}
+
+.map-tool-scroll[hidden] {
+  display: none;
+}
+
+.map-tool-group {
+  display: grid;
+  flex-shrink: 0;
+  justify-items: center;
+  gap: 1px;
+}
+
+.map-tool-group + .map-tool-group {
+  padding-top: 4px;
+  border-top: 1px solid #47494e;
+}
+
+.map-tool-group:last-child {
+  margin-top: auto;
+}
+
+.map-tool-tip {
+  display: inline-flex;
+  flex: none;
+}
+
+.map-tool {
+  display: grid;
+  width: 30px;
+  height: 29px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 0;
+  color: var(--text-dim);
+}
+
+.map-tool:not(:disabled):is(:hover, [aria-expanded='true'], [aria-pressed='true']) {
+  border-color: var(--rule);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.map-tool[aria-pressed='true'],
+.map-tool-accent:not(:disabled) {
+  color: var(--signal-deep);
+}
+
+.map-tool[aria-pressed='true'] {
+  box-shadow: inset 2px 0 var(--signal);
+}
+
+.map-tools .map-tool {
+  color: var(--map-tool-ink);
+}
+
+.map-tools .map-tool:not(:disabled):is(:hover, [aria-expanded='true'], [aria-pressed='true']) {
+  background: #eceef0;
+  color: #17181a;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.map-tools .map-tool:focus-visible {
+  outline: 2px solid #e5e6e8;
+}
+
+.map-tool:focus-visible {
+  outline-offset: 0;
+}
+
+.map-tool:disabled {
+  pointer-events: none;
+  opacity: 0.34;
+}
+
+.map-layout-picker {
+  position: absolute;
+  left: calc(100% + 5px);
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #56595e;
+  background: var(--map-rail);
+  box-shadow: 2px 3px 0 color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.map-notices {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  pointer-events: none;
+}
+
+.map-message {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  pointer-events: auto;
+}
+
+.map-message input {
+  width: 190px;
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--text);
+  font: 12px var(--font-ui);
+}
+
+.map-message span {
+  padding-inline: 3px;
+  font-size: 12px;
+}
+
+.map-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background-color: var(--surface);
+}
+
+.map-canvas .react-flow {
+  --xy-edge-stroke-default: var(--text-dim);
+  --xy-edge-stroke-selected-default: var(--signal-deep);
+  --xy-edge-stroke-width-default: 1.4px;
+}
+
+.map-canvas .map-node {
+  display: grid;
+  place-items: center;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-inline-start: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--paper-ink);
+  font: 575 13px/1.4 var(--font-ui);
+  text-align: start;
+}
+
+.map-canvas .map-node span {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.map-canvas .map-node-root {
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--surface);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.map-canvas .map-node-root::after {
+  content: '';
+  position: absolute;
+  inset: auto 4px 4px auto;
+  width: 14px;
+  height: 8px;
+  background: repeating-linear-gradient(128deg, transparent 0 3px, currentColor 3px 4px);
+  pointer-events: none;
+}
+
+.map-canvas .map-node small {
+  margin-inline-start: 3px;
+  color: var(--signal-deep);
+  font-family: var(--font-mono);
+}
+
+.map-canvas .map-node-root small,
+.map-canvas .map-node-root .excerpt-pin {
+  color: inherit;
+}
+
+.map-canvas .map-node:is(.selected, :focus-visible) {
+  outline: 2px solid var(--signal-deep);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.map-canvas .react-flow__handle {
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--surface);
+  background: var(--text-dim);
+  border-radius: 0;
+  opacity: 0;
+}
+
+.map-canvas .map-node:is(:hover, :focus-within, .selected) .react-flow__handle,
+.map-canvas .react-flow__handle:is(.connectingfrom, .connectingto, .connectionindicator) {
+  opacity: 1;
+}
+
+.map-canvas .map-link-edge .react-flow__edge-path {
+  stroke: var(--signal-deep);
+  stroke-dasharray: 5 4;
+}
+
+.map-canvas .react-flow__edge:is(.selected, :focus-visible) .react-flow__edge-path {
+  stroke: var(--signal-deep);
+  stroke-width: 2.8;
+}
+
+.map-status {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100% - 16px);
+  padding: 4px 6px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.map-status .map-tool-tip {
+  pointer-events: auto;
+}
+
+.overview-map .graph-node {
+  padding: 8px 12px;
+  align-content: center;
+  justify-items: start;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.overview-map .graph-node span {
+  -webkit-line-clamp: 1;
+}
+
+.overview-map .graph-node:is(:hover, :focus-visible) {
+  border-color: var(--ink);
+}
+
+.map-canvas .map-node.is-match {
+  border-color: var(--signal-deep);
+  outline: 2px solid var(--signal-deep);
+  outline-offset: 2px;
+}
+
+.map-canvas .map-node.is-current-match {
+  outline-offset: 4px;
+}
+
+.map-search {
+  position: absolute;
+  z-index: 4;
+  inset: 8px 8px auto auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100% - 16px);
+  padding: 3px;
+  border: 1px solid var(--ink);
+  background: var(--surface);
+}
+
+.map-search input {
+  min-width: 0;
+  width: 15ch;
+  padding: 5px 6px;
+  color: var(--text);
+  background: transparent;
+}
+
+.map-search-count,
+.overview-count {
+  color: var(--text-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.overview-count {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px 9px;
+  border-left: 2px solid var(--ink);
+  background: var(--surface);
+  pointer-events: none;
+}
+
+.map-node-tone {
+  position: absolute;
+  inset: -1px auto -1px -1px;
+  width: 3px;
+}
+
+.overview-map .map-node .map-node-description {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  margin: 0;
+  color: var(--text-dim);
+  font: 10px/1.35 var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.overview-map .map-node .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.overview-map .graph-unlinked {
+  border-style: dashed;
+  color: var(--text-dim);
+  background: var(--bg);
+}
+
+.overview-map .graph-branch .react-flow__edge-path {
+  stroke: var(--rule);
+  stroke-width: 1.8;
+}
+
+.overview-map .graph-edge.is-annotation .react-flow__edge-path {
+  stroke-dasharray: 5 4;
+}
+
+.overview-map .graph-tray {
+  position: absolute;
+  border: 1px dashed var(--rule);
+  pointer-events: none;
+}

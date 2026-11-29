@@ -1,0 +1,43 @@
+node_modules/
+out/
+dist/
+release/
+.pnpm-store/
+.cache/
+.design/seed.txt
+*.log
+.DS_Store
+Thumbs.db
+coverage/
+test-results/
+playwright-report/
+artifacts/
+dist-preview/
+
+*.tsbuildinfo
+
+
+# Local PageMesh data and working notebooks
+.appdata/
+*.pagem
+*.pagem-*
+.pagem-save-*/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Locally generated documents and scratch files
+/output/
+/tmp/
+/finaltest/
+*.exe
+*.blockmap
+
+# Local configuration
+.env
+.env.*
+!.env.example
+
