@@ -3,19 +3,16 @@ import { t } from '../lib/language'
 import { useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { init } from 'pptx-preview'
-import type { Rect } from '@shared/types'
 import type { AssetViewerProps } from './DocumentView'
-import { QuoteMenu, type QuoteMenuState } from './QuoteMenu'
-import { useTextSelection } from './selection'
-import { DocumentExcerptMarks, selectionRects } from './DocumentExcerptMarks'
+import { usePagedReading } from '../lib/reading'
+import { DocumentExcerptMarks, DocumentQuote } from './DocumentExcerptMarks'
 import { IconArrowUpRight } from './icons'
 
-export function PptxViewer({ asset, onExcerpt }: AssetViewerProps): JSX.Element {
+export function PptxViewer({ asset, facetId, onExcerpt, originalAsset }: AssetViewerProps): JSX.Element {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [slides, setSlides] = useState(0)
-  const [quote, setQuote] = useState<QuoteMenuState & { slide: number; rects: Rect[] }>()
 
   useEffect(() => {
     const host = hostRef.current
@@ -68,38 +65,14 @@ export function PptxViewer({ asset, onExcerpt }: AssetViewerProps): JSX.Element 
     }
   }, [asset.url])
 
-  useTextSelection(scrollRef, (selection) => {
-    if (!selection) {
-      setQuote(undefined)
-      return
-    }
-    const node = selection.range.startContainer
-    const element = node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element)
-    const slide = element?.closest('.pptx-preview-slide-wrapper')
-    if (!slide) return
-    const index = Number((slide as HTMLElement).dataset.slide ?? 1)
-    setQuote({
-      text: selection.text,
-      x: selection.rect.left + selection.rect.width / 2,
-      y: selection.rect.top,
-      rects: selectionRects(selection.range, slide),
-      slide: index
-    })
-  })
-
-  const pick = (ai = false): void => {
-    if (!quote) return
-    onExcerpt({ kind: 'text', text: quote.text, selector: { type: 'text', quote: quote.text, slide: quote.slide, rects: quote.rects } }, ai)
-    setQuote(undefined)
-    window.getSelection()?.removeAllRanges()
-  }
+  usePagedReading(facetId, asset.id, scrollRef, state === 'ready', 'slide')
 
   return (
     <div className="doc-view pptx-view">
       <div className="doc-bar">
         <span className="doc-meta mono">{slides ? t("{0} 张", slides) : '—'}</span>
         <span className="doc-spacer" />
-        <button className="doc-btn" title={t("用系统应用打开")} onClick={() => void window.pagemesh.files.open(asset.id)}>
+        <button className="doc-btn" title={t("用系统应用打开")} onClick={() => void window.pagemesh.files.open(originalAsset?.id ?? asset.id)}>
           <IconArrowUpRight />
         </button>
       </div>
@@ -114,7 +87,7 @@ export function PptxViewer({ asset, onExcerpt }: AssetViewerProps): JSX.Element 
         ) : null}
         {state === 'error' ? (
           <SurfaceNotice kind="file" className="doc-fallback" role="alert" title={t("无法显示这份演示文稿。")}>
-            <button className="doc-btn" onClick={() => void window.pagemesh.files.open(asset.id)}>
+            <button className="doc-btn" onClick={() => void window.pagemesh.files.open(originalAsset?.id ?? asset.id)}>
               {t("用系统应用打开")}
             </button>
         </SurfaceNotice>
@@ -123,7 +96,7 @@ export function PptxViewer({ asset, onExcerpt }: AssetViewerProps): JSX.Element 
         <DocumentExcerptMarks root={scrollRef} unit="slide" />
       </div>
 
-      {quote ? <QuoteMenu state={quote} onPick={() => pick()} onAiPick={() => pick(true)} onDismiss={() => setQuote(undefined)} /> : null}
+      <DocumentQuote root={scrollRef} unit="slide" onExcerpt={onExcerpt} />
     </div>
   )
 }

@@ -191,7 +191,7 @@
 
 /* The annotation ink remains identifiable on light documents and dark canvases. */
 .excerpt-pin { --excerpt-color: var(--note); }
-.excerpt-pin:is(:hover, :focus-visible) { color: var(--surface); background: var(--note); }
+.excerpt-pin:is(:hover, :focus-visible) { color: var(--note); filter: drop-shadow(0 0 1px currentColor); }
 .excerpt-highlight {
   background: color-mix(in srgb, var(--note) 14%, transparent);
   box-shadow: inset 0 -1px var(--note);
@@ -202,11 +202,7 @@
 }
 .document-excerpt-layer .excerpt-pin {
   color: #315d74;
-  background: #f4f5f7;
-}
-.document-excerpt-layer .excerpt-pin:is(:hover, :focus-visible) {
-  color: #fff;
-  background: #315d74;
+  background: transparent;
 }
 .map-canvas .map-node-annotated { box-shadow: inset 0 -2px var(--note); }
 .video-excerpt-track input { accent-color: #bac8e5; }
@@ -265,4 +261,162 @@
   .ai-empty-figure i { transition: transform 300ms var(--ease-out); }
   .ai-chat:focus-within .ai-empty-figure i:first-child { --plane-rise: 40%; }
   .ai-chat:focus-within .ai-empty-figure i:last-child { --plane-angle: -26deg; --plane-rise: -10%; }
+}
+
+/* PDF.js positions text runs with font metrics attached to each span. */
+.pdf-text-host { position: absolute; inset: 0; }
+.pdf-text-layer {
+  --min-font-size: 1;
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+}
+.pdf-text-layer :is(span, br) { user-select: text; }
+.pdf-text-layer > :not(.markedContent, .endOfContent),
+.pdf-text-layer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-text-layer .markedContent { display: contents; }
+.pdf-text-layer span[role='img'] { user-select: none; cursor: default; }
+.pdf-text-layer br::selection { background: transparent; }
+.pdf-text-layer .endOfContent { z-index: 0; }
+.pdf-text-layer.selecting .endOfContent { top: 0; }
+.pdf-scroll, .docx-scroll, .pptx-scroll { overscroll-behavior: contain; }
+
+.mark-navigation { display: inline-flex; gap: 1px; border-inline-start: 1px solid var(--rule); padding-inline-start: 3px; }
+.pane-icon-btn:disabled { color: var(--text-faint); cursor: default; }
+.markdown-text-mark, .document-text-mark {
+  background-color: color-mix(in srgb, var(--text-mark-background) 36%, transparent);
+}
+.markdown-text-mark {
+  text-decoration: underline var(--text-mark-underline) var(--text-mark-line) 1.5px;
+  text-underline-offset: 0.16em;
+}
+.document-text-mark { position: absolute; }
+.document-text-mark::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--text-mark-line);
+}
+.pane-body[data-mark-wave='true'] .document-text-mark::after {
+  height: 4px;
+  mask:
+    radial-gradient(4px 3px at 50% 4px, transparent 45%, #000 57% 78%, transparent 91%) 0 0 / 8px 4px repeat-x,
+    radial-gradient(4px 3px at 50% 0, transparent 45%, #000 57% 78%, transparent 91%) 4px 0 / 8px 4px repeat-x;
+}
+.mark-settings-preview {
+  position: relative;
+  overflow: hidden;
+  padding: 18px;
+  min-height: 68px;
+  font: 16px var(--font-read);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--ink);
+  background: linear-gradient(120deg, var(--surface), var(--bg));
+}
+.mark-settings fieldset { border: 0; padding: 12px 0; display: grid; gap: 9px; }
+.mark-color { display: flex; align-items: center; justify-content: space-between; font: 12px var(--font-ui); }
+.mark-color input { width: 46px; height: 24px; border: 1px solid var(--rule); background: var(--surface); cursor: pointer; }
+.annotation-regenerating { flex: none; z-index: 1; }
+
+.ai-compose .ai-control-deck {
+  position: relative;
+  isolation: isolate;
+  justify-content: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 5px;
+  border: 1px solid var(--rule);
+  border-top-color: var(--ink);
+  background:
+    linear-gradient(156deg, color-mix(in srgb, var(--ink) 4%, var(--surface)) 2%, var(--bg) 95%),
+    var(--surface);
+  perspective: 540px;
+}
+.ai-control-deck::before {
+  content: '';
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url('../assets/composer-paper.jpg') 50% 54% / 600px auto;
+  opacity: 0.24;
+  mix-blend-mode: luminosity;
+}
+.ai-control-deck > .paper-light { z-index: -1; }
+.ai-control-deck :is(.ai-deck-control, .ai-deck-selector) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 30px;
+  max-width: 100%;
+  gap: 5px;
+  color: var(--ink);
+  background: linear-gradient(173deg, var(--surface) 8%, var(--bg) 100%);
+  border: 1px solid var(--rule);
+  border-bottom-color: color-mix(in srgb, var(--ink) 37%, var(--rule));
+  box-shadow: inset 0 1px color-mix(in srgb, var(--surface) 90%, transparent), 0 1px 1px #080b131e;
+  font: 550 11px/1.2 var(--font-ui);
+  transition: transform 125ms ease, box-shadow 125ms ease;
+}
+.ai-control-deck :is(.ai-deck-control, .ai-deck-selector) > svg { flex: none; width: 13px; height: 13px; }
+.ai-control-deck .ai-deck-control { padding: 4px 8px; }
+.ai-control-deck .ai-deck-selector > svg {
+  width: 27px;
+  height: 100%;
+  min-height: 25px;
+  padding: 5px 6px;
+  margin-inline-start: 0;
+  border-inline-end: 1px solid var(--rule);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--ink) 14%, var(--surface)), transparent);
+  pointer-events: none;
+}
+.ai-compose .ai-control-deck .ai-deck-selector select {
+  border: 0;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background-color: transparent;
+  padding: 5px 24px 5px 0;
+}
+.ai-control-deck .ai-deck-utility { border-style: dashed; }
+.ai-control-deck .ai-search-toggle { border-inline-start: 2px solid var(--text-dim); }
+.ai-control-deck .ai-search-toggle[aria-pressed='true'] { border-inline-start-color: var(--note); }
+.ai-control-deck :is(.ai-deck-control[aria-pressed='true'], .ai-deck-control[aria-expanded='true']) {
+  box-shadow: inset 2px 0 var(--ink);
+  background: color-mix(in srgb, var(--ink) 12%, var(--surface));
+}
+.ai-control-deck .ai-deck-primary {
+  margin-inline-start: auto;
+  border-color: var(--ink);
+  background: linear-gradient(168deg, color-mix(in srgb, var(--ink) 84%, var(--surface)), var(--ink));
+  box-shadow: inset 0 1px #ffffff36, 1px 1px 0 var(--rule);
+  color: var(--surface);
+  font-weight: 650;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
+}
+.ai-control-deck .ai-deck-primary.is-stop { color: var(--ink); background: var(--surface); }
+.ai-control-deck .ai-deck-control:disabled, .ai-control-deck .ai-deck-selector:has(select:disabled) { opacity: 0.57; cursor: default; }
+.ai-control-deck :is(.ai-deck-control:focus-visible, .ai-deck-selector:focus-within) { outline: 2px solid var(--note); outline-offset: 1px; }
+.ai-control-deck .ai-deck-primary:focus-visible { clip-path: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ai-control-deck :is(.ai-deck-control:hover:not(:disabled), .ai-deck-selector:hover:not(:has(select:disabled))) {
+    transform: rotateX(6deg) translateY(-1px);
+    box-shadow: 0 2px 3px #080b1330;
+  }
+  .ai-control-deck .ai-deck-control:active:not(:disabled) { transform: translateY(1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-control-deck :is(.ai-deck-control, .ai-deck-selector) { transition: none; }
 }

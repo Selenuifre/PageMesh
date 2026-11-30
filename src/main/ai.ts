@@ -433,7 +433,8 @@ export class AiService {
   }
 
   async run(input: AiRunInput, owner: number, notify: (event: AiStreamEvent) => void,
-    requireOwner: (pageId: string) => void): Promise<AiRunResult> {
+    requireOwner: (pageId: string) => void,
+    saveAnnotationTarget: (pageId: string, facetId: string) => Promise<void>): Promise<AiRunResult> {
     if (this.disposed) throw new AppError('AI_CANCELLED', '已停止生成')
     const { id, job } = input
     const row = this.provider(input.providerId)
@@ -512,9 +513,14 @@ export class AiService {
         let quote: string
         let sourceName: string
         let image: ModelTurn['image']
-        const existing = job.kind === 'regenerate-annotation' ? this.store.annotationSource(job.excerptId, job.facetId) : undefined
+        let existing: ReturnType<Store['annotationSource']> | undefined
+        if (job.kind === 'regenerate-annotation') {
+          const { target } = this.store.annotationSource(job.excerptId, job.facetId)
+          await saveAnnotationTarget(target.pageId, target.facetId)
+          request.controller.signal.throwIfAborted()
+          existing = this.store.annotationSource(job.excerptId, job.facetId)
+        }
         if (existing) {
-          requireOwner(existing.target.pageId)
           original = existing.original
           quote = existing.quote
           sourceName = existing.sourceName
@@ -572,8 +578,10 @@ export class AiService {
         const generated = normalizeAnnotationMarkdown(reply.content)
         if (!generated) throw new AppError('AI_EXCERPT', '模型没有返回注释内容')
         if (job.kind === 'regenerate-annotation' && existing) {
+          request.controller.signal.throwIfAborted()
           requireOwner(this.store.getFacet(job.facetId).pageId)
-          requireOwner(existing.target.pageId)
+          await saveAnnotationTarget(existing.target.pageId, existing.target.facetId)
+          request.controller.signal.throwIfAborted()
           result = { kind: 'annotation', result: this.store.replaceAiAnnotation(job.excerptId, job.facetId, existing, content(generated)) }
         } else result = { kind: 'annotation', result: this.store.completeAiExcerpt(id, content(generated)) }
       } else if (job.kind === 'mindmap') {

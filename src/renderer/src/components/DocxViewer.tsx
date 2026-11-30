@@ -3,20 +3,17 @@ import { t } from '../lib/language'
 import { useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import { renderAsync } from 'docx-preview'
-import type { Rect } from '@shared/types'
 import type { AssetViewerProps } from './DocumentView'
-import { QuoteMenu, type QuoteMenuState } from './QuoteMenu'
-import { useTextSelection } from './selection'
-import { DocumentExcerptMarks, selectionRects } from './DocumentExcerptMarks'
+import { usePagedReading } from '../lib/reading'
+import { DocumentExcerptMarks, DocumentQuote } from './DocumentExcerptMarks'
 import { IconArrowUpRight } from './icons'
 
-export function DocxViewer({ asset, onExcerpt }: AssetViewerProps): JSX.Element {
+export function DocxViewer({ asset, facetId, onExcerpt }: AssetViewerProps): JSX.Element {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const baseWidthRef = useRef(794)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [pages, setPages] = useState(0)
-  const [quote, setQuote] = useState<QuoteMenuState & { page: number; rects: Rect[] }>()
 
   useEffect(() => {
     const host = hostRef.current
@@ -77,30 +74,7 @@ export function DocxViewer({ asset, onExcerpt }: AssetViewerProps): JSX.Element 
     }
   }, [asset.url])
 
-  useTextSelection(scrollRef, (selection) => {
-    if (!selection) {
-      setQuote(undefined)
-      return
-    }
-    const node = selection.range.startContainer
-    const element = node.nodeType === Node.TEXT_NODE ? node.parentElement : (node as Element)
-    const pageElement = element?.closest('section[data-page]')
-    if (!pageElement) return
-    setQuote({
-      text: selection.text,
-      x: selection.rect.left + selection.rect.width / 2,
-      y: selection.rect.top,
-      rects: selectionRects(selection.range, pageElement),
-      page: Number(pageElement.getAttribute('data-page') ?? 1)
-    })
-  })
-
-  const pick = (ai = false): void => {
-    if (!quote) return
-    onExcerpt({ kind: 'text', text: quote.text, selector: { type: 'text', quote: quote.text, page: quote.page, rects: quote.rects } }, ai)
-    setQuote(undefined)
-    window.getSelection()?.removeAllRanges()
-  }
+  usePagedReading(facetId, asset.id, scrollRef, state === 'ready', 'page')
 
   return (
     <div className="doc-view docx-view">
@@ -131,7 +105,7 @@ export function DocxViewer({ asset, onExcerpt }: AssetViewerProps): JSX.Element 
         <DocumentExcerptMarks root={scrollRef} unit="page" />
       </div>
 
-      {quote ? <QuoteMenu state={quote} onPick={() => pick()} onAiPick={() => pick(true)} onDismiss={() => setQuote(undefined)} /> : null}
+      <DocumentQuote root={scrollRef} unit="page" onExcerpt={onExcerpt} />
     </div>
   )
 }

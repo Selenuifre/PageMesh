@@ -54,6 +54,9 @@ import type {
 } from './ai'
 import type { AiOperationPermission, AiOperationResult } from './ai-operation'
 
+import type { ReadingCheckpoint, ReadingPosition } from './reading'
+import type { MarkStyle, TextExcerptSelector, TextMark } from './types'
+
 export interface ApiError {
   code: string
   message: string
@@ -144,7 +147,20 @@ export interface PageMeshApi {
     pick(input: WorkspaceBackgroundInput): Promise<Result<WorkspaceBackground | null>>
     save(input: WorkspaceBackgroundInput): Promise<Result<WorkspaceBackground>>
   }
+  reading: {
+    get(facetId: string): Promise<Result<ReadingPosition | null>>
+    save(input: ReadingCheckpoint & { facetId: string }): Promise<Result<void>>
+  }
+  marks: {
+    list(facetId: string): Promise<Result<TextMark[]>>
+    change(input: { facetId: string; selector: TextExcerptSelector; removeId?: string }): Promise<Result<TextMark[]>>
+    style(): Promise<Result<MarkStyle>>
+    setStyle(style: MarkStyle): Promise<Result<MarkStyle>>
+    onChange(callback: (facetId: string | null) => void): () => void
+  }
   excerpts: {
+    canUndo(input: { facetId: string; excerptId: string }): Promise<Result<boolean>>
+    undoRegeneration(input: { facetId: string; excerptId: string; expectedRevision?: number }): Promise<Result<{ conflict: number } | { result: ExcerptResult }>>
     list(facetId: string): Promise<Result<ExcerptMark[]>>
     create(input: CreateExcerptInput): Promise<Result<ExcerptResult>>
   }
@@ -281,6 +297,15 @@ export const IPC = {
   relationsCreate: 'relations:create',
   relationsRemove: 'relations:remove',
   excerptsList: 'excerpts:list',
+  readingGet: 'reading:get',
+  readingSave: 'reading:save',
+  marksList: 'marks:list',
+  marksChange: 'marks:change',
+  marksStyle: 'marks:style',
+  marksSetStyle: 'marks:set-style',
+  marksChanged: 'marks:changed',
+  excerptsCanUndo: 'excerpts:can-undo',
+  excerptsUndoRegeneration: 'excerpts:undo-regeneration',
   backgroundGet: 'background:get',
   backgroundPick: 'background:pick',
   backgroundSave: 'background:save',

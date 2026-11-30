@@ -791,7 +791,7 @@ a {
 }
 
 .excerpt-pin:hover,
-.excerpt-pin:focus-visible { color: #004e48; background: var(--paper); }
+.excerpt-pin:focus-visible { color: #004e48; }
 .excerpt-pin:focus-visible { outline: 1px solid currentColor; }
 
 .excerpt-highlight {

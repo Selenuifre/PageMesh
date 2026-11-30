@@ -300,3 +300,11 @@ export function IconRestoreLayout(props: SVGProps<SVGSVGElement>): JSX.Element {
     </svg>
   )
 }
+
+export function IconMarkJump({ next = false }: { next?: boolean }): JSX.Element {
+  return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
+    aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M5 4h5v12l-2.5-2L5 16zM5 20h5" />
+    <path d={next ? 'M17 5v13m-4-4 4 4 4-4' : 'M17 19V6m-4 4 4-4 4 4'} />
+  </svg>
+}

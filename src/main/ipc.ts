@@ -100,26 +100,46 @@ const importFilesSchema = z.object({
   paths: z.array(z.string().min(1)).min(1)
 })
 const rectSchema = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() })
+const normalizedRect = z.object({
+  x: z.number().min(0).max(1), y: z.number().min(0).max(1),
+  w: z.number().positive().max(1), h: z.number().positive().max(1)
+})
+const textSelectorSchema = z.object({
+  type: z.literal('text'),
+  quote: z.string().max(20000),
+  page: z.number().int().min(0).optional(),
+  slide: z.number().int().min(0).optional(),
+  prefix: z.string().max(200).optional(),
+  suffix: z.string().max(200).optional(),
+  offset: z.number().int().nonnegative().max(5_500_000).optional(),
+  nodeId: z.string().max(80).optional(),
+  messageId: z.string().max(80).optional(),
+  rects: z.array(rectSchema).max(96).optional(),
+  segments: z.array(z.object({
+    index: z.number().int().positive().max(1_000_000),
+    rects: z.array(normalizedRect).min(1).max(256)
+  })).min(1).max(128).optional()
+})
+const fraction = z.number().min(0).max(1)
+const assetIdentity = z.string().min(1).max(100)
+const viewPosition = { x: z.number().min(-1e8).max(1e8), y: z.number().min(-1e8).max(1e8), zoom: z.number().min(0.001).max(20) }
+const readingPosition = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('paged'), assetId: assetIdentity, index: z.number().int().positive().max(1_000_000), fraction }),
+  z.object({ kind: z.literal('markdown'), offset: z.number().int().nonnegative().max(5_500_000), paragraph: z.string().max(256), lineDelta: z.number().int().min(-4).max(4).optional(), fraction }),
+  z.object({ kind: z.literal('video'), assetId: assetIdentity, seconds: z.number().nonnegative().max(1e10) }),
+  z.object({ kind: z.literal('chat'), messageId: z.string().max(100), offset: z.number().min(-1e7).max(1e7), bottom: z.boolean() }),
+  z.object({ kind: z.literal('image'), assetId: assetIdentity, ...viewPosition }),
+  z.object({ kind: z.literal('mindmap'), ...viewPosition })
+])
+const markColor = z.string().regex(/^#[0-9a-f]{6}$/i)
+const markStyle = z.object({ underline: z.enum(['solid', 'wavy']), underlineColor: markColor, highlightColor: markColor })
 const excerptSchema = z.object({
   sourcePageId: z.string().min(1),
   sourceFacetId: z.string().min(1),
   kind: z.enum(['text', 'image', 'video']),
   text: z.string().max(20000).optional(),
   selector: z.discriminatedUnion('type', [
-    z.object({
-      type: z.literal('text'),
-      quote: z.string().max(20000),
-      page: z.number().int().min(0).optional(),
-      slide: z.number().int().min(0).optional(),
-      prefix: z.string().max(200).optional(),
-      suffix: z.string().max(200).optional(),
-      offset: z.number().int().nonnegative().max(5_500_000).optional(),
-      nodeId: z.string().max(80).optional(),
-      rects: z.array(z.object({
-        x: z.number().min(0).max(1), y: z.number().min(0).max(1),
-        w: z.number().min(0).max(1), h: z.number().min(0).max(1)
-      })).max(96).optional()
-    }),
+    textSelectorSchema,
     z.object({ type: z.literal('image'), rect: rectSchema }),
     z.object({ type: z.literal('video'), time: z.number().min(0) })
   ]),
@@ -226,6 +246,7 @@ export interface IpcContext {
   } | undefined
   getDetachedPages: () => string[]
   notebookWindows: () => BrowserWindow[]
+  annotationWindow: (pageId: string) => BrowserWindow | undefined
   openPageWindow: (target: PageWindowTarget) => void
   onNotebookChanged: (sender: number, localSettings: boolean) => void
 }
@@ -236,7 +257,7 @@ const notebookChanges = new Set<string>([
   IPC.backgroundPick, IPC.backgroundSave, IPC.excerptsCreate, IPC.webSetMode, IPC.webArchive, IPC.assetsRelink, IPC.filesPick, IPC.filesImport,
   IPC.aiRun, IPC.aiSaveChat, IPC.aiSaveProvider, IPC.aiSetProviderOptions, IPC.aiRemoveProvider,
   IPC.aiApplyOperation, IPC.aiUndoOperation, IPC.aiSetOperationPermission,
-  IPC.historyUndo
+  IPC.historyUndo, IPC.excerptsUndoRegeneration
 ])
 
 const localSettingsChanges = new Set<string>([
@@ -249,12 +270,12 @@ const saves = new Map<string, { sender: number; finish: (saved: boolean) => void
 const withoutDocument = new Set<string>([
   IPC.aiProviders, IPC.aiSaveProvider, IPC.aiSetProviderOptions, IPC.aiRemoveProvider,
   IPC.aiAnnotationOptions, IPC.aiSetAnnotationOptions, IPC.aiOperationPermission, IPC.aiSetOperationPermission,
-  IPC.shellOpenExternal, IPC.appInfo
+  IPC.shellOpenExternal, IPC.appInfo, IPC.marksStyle, IPC.marksSetStyle
 ])
 
 export function registerIpc({
   contents, store, localStore, work, getManagedWindow, getDetachedPages, openPageWindow, onNotebookChanged,
-  vault, ai, notebookWindows, openDocument, createDocument, listRecent, forgetRecent, showLibrary,
+  vault, ai, notebookWindows, annotationWindow, openDocument, createDocument, listRecent, forgetRecent, showLibrary,
   refreshRecent, loadDocument, setUiPreferences, getUiPreferences, claimBrowser
 }: IpcContext): void {
 
@@ -324,6 +345,12 @@ export function registerIpc({
     }
   }
 
+  const saveAnnotationTarget = async (pageId: string, facetId: string): Promise<void> => {
+    const owner = annotationWindow(pageId)
+    if (!owner) throw new AppError('PAGE_WINDOW', '请在页面所在窗口中操作')
+    await requestSave(owner, [facetId])
+  }
+
   handle(IPC.aiProviders, () => ai.listProviders())
   handle(IPC.aiSaveProvider, (payload) => ai.saveProvider(parse(aiProviderSchema, payload)))
   handle(IPC.aiSetProviderOptions, (payload) => ai.setProviderOptions(parse(aiProviderOptionsSchema, payload)))
@@ -337,7 +364,8 @@ export function registerIpc({
     const { port1, port2 } = new electron.MessageChannelMain()
     try {
       event.sender.postMessage(IPC.aiStream, null, [port2])
-      return await ai.run(input, event.sender.id, (message) => port1.postMessage(message), (id) => requirePageOwner(event, id))
+      return await ai.run(input, event.sender.id, (message) => port1.postMessage(message),
+        (id) => requirePageOwner(event, id), saveAnnotationTarget)
     } finally {
       port1.close()
     }
@@ -629,6 +657,74 @@ export function registerIpc({
     const relationId = parse(z.string().min(1), payload)
     store.removeRelation(relationId)
     return undefined
+  })
+
+  const readingFacet = (sender: IpcMainInvokeEvent, facetId: string) => {
+    const facet = store.getFacet(facetId)
+    requirePageOwner(sender, facet.pageId)
+    return facet
+  }
+
+  handle(IPC.readingGet, (payload, event) => {
+    const facetId = parse(idSchema, payload)
+    readingFacet(event, facetId)
+    return localStore.getReading(work!.identity, facetId)?.position ?? null
+  })
+  handle(IPC.readingSave, (payload, event) => {
+    const { facetId, position, observedAt } = parse(z.object({
+      facetId: idSchema, position: readingPosition, observedAt: z.number().nonnegative()
+    }), payload)
+    const facet = readingFacet(event, facetId)
+    const asset = facet.asset ?? facet.web?.archive
+    const matchesFormat = position.kind === 'paged'
+      ? ['pdf', 'docx', 'pptx'].includes(facet.format) || Boolean(facet.web?.archive)
+      : facet.format === position.kind
+    if (!matchesFormat || ('assetId' in position && asset?.id !== position.assetId)) return
+    if (observedAt > Date.now() + 1000) return
+    localStore.saveReading(work!.identity, facetId, { position, observedAt })
+  })
+
+  handle(IPC.marksList, (payload, event) => {
+    const facetId = parse(idSchema, payload)
+    readingFacet(event, facetId)
+    return store.listTextMarks(facetId)
+  })
+  handle(IPC.marksChange, (payload, event) => {
+    const { facetId, selector, removeId } = parse(z.object({
+      facetId: idSchema, selector: textSelectorSchema, removeId: idSchema.optional()
+    }), payload)
+    const facet = readingFacet(event, facetId)
+    const textDocument = ['pdf', 'docx', 'pptx'].includes(facet.format) || Boolean(facet.web?.archive)
+    if (!selector.quote.trim() || (facet.format === 'markdown' ? selector.offset === undefined : !textDocument || !selector.segments?.length)) {
+      throw new AppError('MARK_SELECTION', '无法定位此选区。请重新选择文字。')
+    }
+    const result = store.changeTextMarks(facetId, selector, removeId)
+    for (const target of notebookWindows()) {
+      if (target.webContents.id !== event.sender.id) target.webContents.send(IPC.marksChanged, facetId)
+    }
+    return result
+  })
+  handle(IPC.marksStyle, () => localStore.getMarkStyle())
+  handle(IPC.marksSetStyle, (payload) => {
+    const result = localStore.saveMarkStyle(parse(markStyle, payload))
+    for (const target of electron.BrowserWindow.getAllWindows()) target.webContents.send(IPC.marksChanged, null)
+    return result
+  })
+
+  const annotationVersion = z.object({ facetId: idSchema, excerptId: idSchema, expectedRevision: z.number().int().optional() })
+  handle(IPC.excerptsCanUndo, (payload, event) => {
+    const { facetId, excerptId } = parse(annotationVersion, payload)
+    readingFacet(event, facetId)
+    return store.canUndoAnnotation(excerptId)
+  })
+  handle(IPC.excerptsUndoRegeneration, async (payload, event) => {
+    const { facetId, excerptId, expectedRevision } = parse(annotationVersion, payload)
+    readingFacet(event, facetId)
+    const { target } = store.annotationSource(excerptId, facetId)
+    await saveAnnotationTarget(target.pageId, target.facetId)
+    return store.undoAnnotation(excerptId, facetId, (id) => {
+      if (!annotationWindow(id)) throw new AppError('PAGE_WINDOW', '请在页面所在窗口中操作')
+    }, expectedRevision)
   })
 
   handle(IPC.excerptsList, (payload) => store.listExcerptMarks(parse(idSchema, payload)))

@@ -439,7 +439,7 @@ function MapEditor({ page, onSave, onExcerpt, initial }: Props & { initial: Mind
     : status === 'error' ? t("保存失败") : '')
 
   return (
-    <MindMapView host={host} onKeyDown={keyboard} flow={flow} searchNodes={searchNodes} onLocate={setLocated}
+    <MindMapView facetId={page.facetId} host={host} onKeyDown={keyboard} flow={flow} searchNodes={searchNodes} onLocate={setLocated}
         mode={map.layout === 'manual' ? 'manual' : map.arrangement}
         onMode={(mode) => {
           if (mode === 'manual') change({ ...current.current, layout: 'manual' })

@@ -1,4 +1,5 @@
 import { t } from '../lib/language'
+import { createPortal } from 'react-dom'
 import type { JSX } from 'react'
 
 export interface QuoteMenuState {
@@ -11,17 +12,19 @@ export function QuoteMenu({
   state,
   onPick,
   onAiPick,
-  onDismiss
+  onDismiss, onMark, marked
 }: {
   state: QuoteMenuState
   onPick: () => void
   onAiPick: () => void
   onDismiss: () => void
+  onMark?: () => void
+  marked?: boolean
 }): JSX.Element {
-  return (
+  return createPortal(
     <div
       className="quote-menu"
-      style={{ left: Math.max(96, Math.min(state.x, window.innerWidth - 96)), top: Math.max(52, state.y - 12) }}
+      style={{ left: Math.max(158, Math.min(state.x, window.innerWidth - 158)), top: Math.max(52, Math.min(state.y - 12, window.innerHeight - 12)) }}
       role="menu"
     >
       <button
@@ -44,6 +47,10 @@ export function QuoteMenu({
       >
         {t("生成 AI 注释")}
       </button>
+      {onMark ? <button type="button" className="quote-btn"
+        onPointerDown={(event) => { event.preventDefault(); event.stopPropagation() }} onClick={onMark}>
+        {marked ? t("移除标记") : t("标记")}
+      </button> : null}
       <button
         className="quote-dismiss"
         title={t("取消")}
@@ -55,6 +62,6 @@ export function QuoteMenu({
       >
         ×
       </button>
-    </div>
+    </div>, document.body
   )
 }

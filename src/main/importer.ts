@@ -7,6 +7,7 @@ import { detectImportFormat, pageNameFromFile } from '../shared/import'
 import type { ImportResult } from '../shared/types'
 import { AppError, type AssetInput, type Store } from './store'
 import { MAX_DOCUMENT, MAX_VIDEO, type WorkFile } from './work-file'
+import { importLegacyPresentation } from './ppt-conversion'
 import type { ImportProgress } from '../shared/api'
 
 const MAX_FILE_BYTES = 512 * 1024 * 1024
@@ -122,6 +123,23 @@ export async function importPaths(
           content: raw.replace(/^\uFEFF/, '')
         })
         pages.push(detail)
+        continue
+      }
+
+      if (detected.ext === 'ppt') {
+        await embedded.work.importAssets(
+          (stage) => {
+            embedded.progress({ name: fileName, bytes: 0, total: 0 })
+            return importLegacyPresentation(filePath, MAX_DOCUMENT, embedded.signal, (original, preview, previewMime) => stage([
+              { path: preview, mime: previewMime, name: name + '.pptx', maxBytes: MAX_DOCUMENT },
+              { path: original, mime: detected.mime, name: fileName, maxBytes: MAX_DOCUMENT }
+            ]))
+          },
+          embedded.signal, (bytes, total) => embedded.progress({ name: fileName, bytes, total }),
+          ([asset, originalAsset]) => {
+            pages.push(store.importPage(notebookId, { name, format: 'pptx', asset, originalAsset }))
+          }
+        )
         continue
       }
 

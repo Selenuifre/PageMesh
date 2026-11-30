@@ -2,12 +2,13 @@ import { SurfaceNotice } from './SurfaceNotice'
 import { t } from '../lib/language'
 import { useRef, useState } from 'react'
 import type { JSX } from 'react'
+import { useReadingPosition } from '../lib/reading'
 import { formatTimecode } from '@shared/excerpt'
 import type { AssetViewerProps } from './DocumentView'
 import { ExcerptPin, useExcerptMarks } from './ExcerptMarks'
 import { IconArrowUpRight } from './icons'
 
-export function VideoViewer({ asset, onExcerpt }: AssetViewerProps): JSX.Element {
+export function VideoViewer({ asset, facetId, onExcerpt }: AssetViewerProps): JSX.Element {
   const { marks } = useExcerptMarks()
   const remote = asset.storage === 'url'
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -15,6 +16,12 @@ export function VideoViewer({ asset, onExcerpt }: AssetViewerProps): JSX.Element
   const [duration, setDuration] = useState(0)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState(false)
+
+  const recordReading = useReadingPosition(facetId, ready && !error, (position) => {
+    const video = videoRef.current
+    if (!video || position?.kind !== 'video' || position.assetId !== asset.id || !Number.isFinite(video.duration)) return
+    video.currentTime = Math.min(position.seconds, video.duration)
+  }, asset.id)
 
   const capture = (ai = false): void => {
     const video = videoRef.current
@@ -69,8 +76,13 @@ export function VideoViewer({ asset, onExcerpt }: AssetViewerProps): JSX.Element
             preload="metadata"
             crossOrigin={!remote ? 'anonymous' : undefined}
             onDurationChange={(event) => setDuration(event.currentTarget.duration)}
-            onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
-            onCanPlay={() => setReady(true)}
+            onTimeUpdate={(event) => {
+              const seconds = event.currentTarget.currentTime
+              setTime(seconds)
+              if (Number.isFinite(event.currentTarget.duration)) recordReading({ kind: 'video', assetId: asset.id, seconds })
+            }}
+            onSeeked={(event) => recordReading({ kind: 'video', assetId: asset.id, seconds: event.currentTarget.currentTime })}
+            onLoadedMetadata={() => setReady(true)}
             onError={() => setError(true)}
           />
         ) : (

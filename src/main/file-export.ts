@@ -28,7 +28,8 @@ export interface FileExportLabels {
 
 export function exportFileSpec(facet: FacetContent, pageName: string, suffix: string): { filename: string; extension: string } {
   if (facet.format === 'markdown') return { filename: filenameForExport(pageName + suffix, 'md'), extension: 'md' }
-  const { asset, format } = facet
+  const { format } = facet
+  const asset = facet.originalAsset ?? facet.asset
   if (!asset || asset.storage === 'url') throw new AppError('FILE_EXPORT_UNAVAILABLE', '当前内容页没有可导出的本地文件。')
   const original = basename(asset.name)
   const extension = extensionOf(original)
@@ -205,7 +206,8 @@ export async function exportCurrentFile(store: Store, userData: string, facetId:
       throw new AppError('FILE_EXPORT_DESTINATION', '请选择 PageMesh 数据目录之外的保存位置。')
     }
 
-    const asset = facet.asset && store.getAsset(facet.asset.id)
+    const reference = facet.originalAsset ?? facet.asset
+    const asset = reference && store.getAsset(reference.id)
     let source: string | undefined
     if (asset && !work) {
       source = asset.storage === 'link' ? asset.sourcePath ?? undefined : join(root, asset.relPath)

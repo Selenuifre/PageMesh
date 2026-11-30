@@ -1,6 +1,6 @@
 import { t } from '../lib/language'
 import { syntaxTree } from '@codemirror/language'
-import { Facet, StateField } from '@codemirror/state'
+import { Facet, StateEffect, StateField, type EditorSelection } from '@codemirror/state'
 import type { EditorState, Range } from '@codemirror/state'
 import {
   Decoration,
@@ -349,13 +349,56 @@ class TableWidget extends WidgetType {
   }
 }
 
+const holdPreview = StateEffect.define<boolean>()
+const previewSelection = StateField.define<EditorSelection | null>({
+  create: () => null,
+  update(selection, transaction) {
+    const effect = transaction.effects.find((item) => item.is(holdPreview))
+    if (effect) return effect.value ? transaction.startState.selection : null
+    return selection && transaction.docChanged ? selection.map(transaction.changes) : selection
+  }
+})
+
+export const stableDragPreview = [
+  previewSelection,
+  ViewPlugin.fromClass(class {
+    private dragging = false
+    private frame = 0
+    constructor(private readonly view: EditorView) {
+      view.dom.addEventListener('pointerdown', this.start, true)
+      window.addEventListener('pointerup', this.finish)
+      window.addEventListener('pointercancel', this.finish)
+      window.addEventListener('blur', this.finish)
+    }
+    private start = (event: PointerEvent): void => {
+      if (event.button !== 0 || !this.view.contentDOM.contains(event.target as Node)) return
+      cancelAnimationFrame(this.frame)
+      this.dragging = true
+      this.view.dispatch({ effects: holdPreview.of(true) })
+    }
+    private finish = (): void => {
+      if (!this.dragging) return
+      this.dragging = false
+      this.frame = requestAnimationFrame(() => this.view.dispatch({ effects: holdPreview.of(false) }))
+    }
+    destroy(): void {
+      cancelAnimationFrame(this.frame)
+      this.view.dom.removeEventListener('pointerdown', this.start, true)
+      window.removeEventListener('pointerup', this.finish)
+      window.removeEventListener('pointercancel', this.finish)
+      window.removeEventListener('blur', this.finish)
+    }
+  })
+]
+
 function build(view: EditorView): DecorationSet {
   const state = view.state
   const doc = state.doc
   const items: Range<Decoration>[] = []
-  const ranges = state.selection.ranges
+  const fixed = state.field(previewSelection, false)
+  const ranges = fixed?.ranges ?? state.selection.ranges.filter((range) => range.empty)
   // 编辑器失焦时整页按阅读版式渲染；只有真正在编辑的那一页才露出光标附近的光标语法。
-  const focused = view.hasFocus
+  const focused = Boolean(fixed) || view.hasFocus
 
   const touches = (from: number, to: number): boolean =>
     focused && ranges.some((range) => range.from <= to && range.to >= from)
@@ -551,7 +594,7 @@ function codeWidgetFor(state: EditorState, from: number, to: number): CodeBlockW
 function buildBlocks(state: EditorState): DecorationSet {
   const doc = state.doc
   const items: Range<Decoration>[] = []
-  const ranges = state.selection.ranges
+  const ranges = state.field(previewSelection, false)?.ranges ?? state.selection.ranges.filter((range) => range.empty)
   const touches = (from: number, to: number): boolean =>
     ranges.some((range) => range.from <= to && range.to >= from)
 
@@ -588,7 +631,8 @@ export const blockPreviews = StateField.define<DecorationSet>({
     return buildBlocks(state)
   },
   update(value, tr) {
-    if (tr.docChanged || tr.selection) return buildBlocks(tr.state)
+    if (tr.docChanged || (tr.selection && !tr.state.field(previewSelection, false)) ||
+        tr.effects.some((effect) => effect.is(holdPreview))) return buildBlocks(tr.state)
     return value
   },
   provide: (field) => EditorView.decorations.from(field)
@@ -602,7 +646,8 @@ export const livePreview = ViewPlugin.fromClass(  class {
     }
 
     update(update: ViewUpdate): void {
-      if (update.docChanged || update.selectionSet || update.viewportChanged || update.focusChanged) {
+      if (update.docChanged || update.selectionSet || update.viewportChanged || update.focusChanged ||
+          update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(holdPreview)))) {
         this.decorations = build(update.view)
       }
     }

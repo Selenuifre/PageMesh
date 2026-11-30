@@ -76,7 +76,20 @@ const api: PageMeshApi = {
     pick: (input) => invoke(IPC.backgroundPick, input),
     save: (input) => invoke(IPC.backgroundSave, input)
   },
+  reading: {
+    get: (id) => invoke(IPC.readingGet, id),
+    save: (input) => invoke(IPC.readingSave, input)
+  },
+  marks: {
+    list: (id) => invoke(IPC.marksList, id),
+    change: (input) => invoke(IPC.marksChange, input),
+    style: () => invoke(IPC.marksStyle),
+    setStyle: (input) => invoke(IPC.marksSetStyle, input),
+    onChange: (callback) => listen(IPC.marksChanged, callback)
+  },
   excerpts: {
+    canUndo: (input) => invoke(IPC.excerptsCanUndo, input),
+    undoRegeneration: (input) => invoke(IPC.excerptsUndoRegeneration, input),
     list: (id) => invoke(IPC.excerptsList, id),
     create: (input) => invoke(IPC.excerptsCreate, input)
   },

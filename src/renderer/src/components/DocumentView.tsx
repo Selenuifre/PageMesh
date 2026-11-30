@@ -12,6 +12,8 @@ export type PickExcerpt = (draft: ExcerptDraft, ai?: boolean) => void
 
 export interface AssetViewerProps {
   asset: AssetRef
+  originalAsset?: AssetRef
+  facetId: string
   name: string
   onExcerpt: PickExcerpt
 }
@@ -56,7 +58,7 @@ export function DocumentView({ page, live, uncovered, placement, onExcerpt, onWe
     case 'pptx': {
       if (!asset) return <SurfaceNotice kind="file" className="doc-fallback" title={t("文件缺失。")} />
       const Viewer = assetViewers[page.format]
-      return <Viewer key={asset.id} asset={asset} name={page.name} onExcerpt={onExcerpt} />
+      return <Viewer key={asset.id} asset={asset} originalAsset={page.originalAsset} facetId={page.facetId} name={page.name} onExcerpt={onExcerpt} />
     }
     case 'web':
       return (

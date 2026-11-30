@@ -26,6 +26,7 @@ const FORMATS: Record<string, ImportFormat> = {
   ogv: { format: 'video', mime: 'video/ogg' },
   pdf: { format: 'pdf', mime: 'application/pdf' },
   docx: { format: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+  ppt: { format: 'pptx', mime: 'application/vnd.ms-powerpoint' },
   pptx: { format: 'pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }
 }
 
@@ -35,7 +36,7 @@ export const IMPORT_FILTERS = [
   { name: '文档与媒体', extensions: IMPORT_EXTENSIONS },
   { name: 'PDF', extensions: ['pdf'] },
   { name: 'Word', extensions: ['docx'] },
-  { name: 'PowerPoint', extensions: ['pptx'] },
+  { name: 'PowerPoint', extensions: ['ppt', 'pptx'] },
   { name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'bmp'] },
   { name: '视频', extensions: ['mp4', 'webm', 'mov', 'm4v', 'ogv'] },
   { name: 'Markdown / 文本', extensions: ['md', 'markdown', 'mdown', 'txt'] }

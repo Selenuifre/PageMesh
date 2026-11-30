@@ -10,16 +10,18 @@ const Marks = createContext({ marks: empty, open: (_mark: ExcerptMark): void => 
 export const useExcerptMarks = () => useContext(Marks)
 
 export function ExcerptMarkScope({
-  facetId, revision, onOpen, onRegenerate, onMenuOverlay, children
+  facetId, revision, onOpen, onRegenerate, onUndo, onMenuOverlay, children
 }: {
   facetId?: string
   revision: number
   onOpen: (pageId: string, facetId: string) => void
   onRegenerate: (mark: ExcerptMark) => void
+  onUndo: (mark: ExcerptMark) => void
   onMenuOverlay: (open: boolean) => void
   children: ReactNode
 }): JSX.Element {
   const [loaded, setLoaded] = useState<{ facetId: string; marks: ExcerptMark[] }>()
+  const [undoable, setUndoable] = useState<string>()
   const [menu, setMenu] = useState<{ mark: ExcerptMark; anchor: HTMLElement; x: number; y: number }>()
   const menuRef = useRef<HTMLDivElement>(null)
   const openRef = useRef(onOpen)
@@ -39,7 +41,12 @@ export function ExcerptMarkScope({
     return () => onMenuOverlay(false)
   }, [menuOpen, onMenuOverlay])
   useEffect(() => {
-    if (!menu) return
+    if (!menu || !facetId) return
+    let active = true
+    setUndoable(undefined)
+    void window.pagemesh.excerpts.canUndo({ facetId, excerptId: menu.mark.id }).then((reply) => {
+      if (active && reply.ok && reply.data) setUndoable(menu.mark.id)
+    })
     const dismiss = (event: PointerEvent): void => {
       if (event.target instanceof Node && !menuRef.current?.contains(event.target)) setMenu(undefined)
     }
@@ -53,10 +60,11 @@ export function ExcerptMarkScope({
     window.addEventListener('pointerdown', dismiss, true)
     window.addEventListener('keydown', onKey, true)
     return () => {
+      active = false
       window.removeEventListener('pointerdown', dismiss, true)
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [menu])
+  }, [facetId, menu])
   const marks = loaded && loaded.facetId === facetId ? loaded.marks : empty
   const value = useMemo(() => ({
     marks,
@@ -74,6 +82,10 @@ export function ExcerptMarkScope({
           setMenu(undefined)
           onRegenerate(menu.mark)
         }}>{t("重新生成注释")}</button>
+        {undoable === menu.mark.id ? <button type="button" role="menuitem" className="quote-btn" onClick={() => {
+          onUndo(menu.mark)
+          setMenu(undefined)
+        }}>{t("撤回重新生成")}</button> : null}
       </div>, document.body) : null}
   </Marks.Provider>
 }

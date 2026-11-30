@@ -1,12 +1,13 @@
 import { t } from '../lib/language'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { JSX, PointerEvent as ReactPointerEvent } from 'react'
+import { useReadingPosition } from '../lib/reading'
 import type { Rect } from '@shared/types'
 import type { AssetViewerProps } from './DocumentView'
 import { ExcerptPin, useExcerptMarks } from './ExcerptMarks'
 import { IconArrowUpRight, IconFit } from './icons'
 
-export function ImageViewer({ asset, name, onExcerpt }: AssetViewerProps): JSX.Element {
+export function ImageViewer({ asset, facetId, name, onExcerpt }: AssetViewerProps): JSX.Element {
   const { marks } = useExcerptMarks()
   const remote = asset.storage === 'url'
   const stageRef = useRef<HTMLDivElement | null>(null)
@@ -14,6 +15,7 @@ export function ImageViewer({ asset, name, onExcerpt }: AssetViewerProps): JSX.E
   const [natural, setNatural] = useState({ w: asset.width, h: asset.height })
   const [zoom, setZoom] = useState(1)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const changed = useRef(false)
   const [mode, setMode] = useState<'pan' | 'region'>('pan')
   const [region, setRegion] = useState<Rect | null>(null)
   const dragRef = useRef<{
@@ -23,6 +25,21 @@ export function ImageViewer({ asset, name, onExcerpt }: AssetViewerProps): JSX.E
     originX: number
     originY: number
   } | null>(null)
+
+  const recordReading = useReadingPosition(facetId, Boolean(natural.w && natural.h), (position) => {
+    const stage = stageRef.current
+    if (!stage || position?.kind !== 'image' || position.assetId !== asset.id) return
+    setZoom(position.zoom)
+    setOffset({ x: stage.clientWidth / 2 - position.x * position.zoom, y: stage.clientHeight / 2 - position.y * position.zoom })
+  }, asset.id)
+
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage || !changed.current) return
+    changed.current = false
+    recordReading({ kind: 'image', assetId: asset.id, zoom,
+      x: (stage.clientWidth / 2 - offset.x) / zoom, y: (stage.clientHeight / 2 - offset.y) / zoom })
+  }, [asset.id, offset, recordReading, zoom])
 
   const fit = useCallback(() => {
     const stage = stageRef.current
@@ -47,6 +64,7 @@ export function ImageViewer({ asset, name, onExcerpt }: AssetViewerProps): JSX.E
       const py = event.clientY - bounds.top
       const factor = event.deltaY < 0 ? 1.12 : 0.89
       const next = Math.min(6, Math.max(0.08, zoom * factor))
+      changed.current = true
       setOffset((current) => ({
         x: px - ((px - current.x) * next) / zoom,
         y: py - ((py - current.y) * next) / zoom
@@ -90,6 +108,7 @@ export function ImageViewer({ asset, name, onExcerpt }: AssetViewerProps): JSX.E
     const drag = dragRef.current
     if (!drag) return
     if (drag.kind === 'pan') {
+      changed.current = true
       setOffset({ x: drag.originX + event.clientX - drag.startX, y: drag.originY + event.clientY - drag.startY })
       return
     }
@@ -141,10 +160,10 @@ export function ImageViewer({ asset, name, onExcerpt }: AssetViewerProps): JSX.E
   return (
     <div className="doc-view image-view">
       <div className="doc-bar">
-        <button className="doc-btn" title={t("适应窗口")} onClick={fit}>
+        <button className="doc-btn" title={t("适应窗口")} onClick={() => { changed.current = true; fit() }}>
           <IconFit />
         </button>
-        <button className="doc-btn mono" onClick={() => setZoom(1)} title={t("实际大小")}>
+        <button className="doc-btn mono" onClick={() => { changed.current = true; setZoom(1) }} title={t("实际大小")}>
           1:1
         </button>
         <button

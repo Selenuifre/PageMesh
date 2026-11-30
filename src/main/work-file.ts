@@ -207,6 +207,13 @@ export async function createWorkFile(path: string, name: string, sample?: 'en' |
   })
 }
 
+interface AssetImportFile {
+  path: string
+  mime: string
+  maxBytes: number
+  name?: string
+}
+
 export class WorkFile {
   readonly store: Store
   readonly notebookId: string
@@ -224,8 +231,8 @@ export class WorkFile {
   private active = 0
   private closing = false
 
-  private constructor(readonly path: string, private readonly db: Db, private readonly editLock: Db, private readonly ioEntry: URL) {
-    this.store = new Store(db)
+  private constructor(readonly path: string, readonly identity: string, private readonly db: Db, private readonly editLock: Db, private readonly ioEntry: URL) {
+    this.store = new Store(db, identity)
     const notebooks = this.store.listNotebooks()
     if (notebooks.length !== 1) corrupt()
     this.notebookId = notebooks[0]!.id
@@ -246,7 +253,7 @@ export class WorkFile {
         db.exec('PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=75;')
         validateSchema(db)
         durability(db)
-        return new WorkFile(file.path, db, lock, ioEntry)
+        return new WorkFile(file.path, file.key, db, lock, ioEntry)
       } catch (error) {
         db?.close()
         lock.close()
@@ -309,28 +316,47 @@ export class WorkFile {
     path: string, mime: string, maxBytes: number, signal: AbortSignal, progress: (bytes: number, total: number) => void,
     commit: (asset: AssetInput) => void
   ): Promise<void> {
+    await this.importAssets([{ path, mime, maxBytes }], signal, progress, ([asset]) => commit(asset!))
+  }
+
+  async importAssets(
+    files: AssetImportFile[] | ((stage: (files: AssetImportFile[]) => Promise<void>) => Promise<void>),
+    signal: AbortSignal, progress: (bytes: number, total: number) => void,
+    commit: (assets: AssetInput[]) => void
+  ): Promise<void> {
     this.ensureOpen()
     if (this.busy) throw new AppError('PAGEM_BUSY', '请等待附件导入或保存副本完成。')
     this.active++
-    const id = randomUUID()
+    const staged = new Set<string>()
     const cancelled = this.cancellationFlag(signal)
+    const stage = async (inputs: AssetImportFile[]): Promise<void> => {
+      const assets: AssetInput[] = []
+      for (const { path, mime, maxBytes, name } of inputs) {
+        signal.throwIfAborted()
+        const id = randomUUID()
+        staged.add(id)
+        const prepared = await this.io({ kind: 'asset', id, path, mime, maxBytes, cancelled: cancelled.flag.buffer as SharedArrayBuffer }, progress)
+        signal.throwIfAborted()
+        if (!prepared) corrupt()
+        const { sha256, bytes, width, height } = prepared
+        const existing = this.findAsset.get(sha256, 'copy')?.rel_path as string | undefined
+        assets.push({
+          sha256, relPath: existing ?? id, mime, bytes, width, height,
+          originalName: name ?? basename(path), storage: 'copy'
+        })
+      }
+      signal.throwIfAborted()
+      commit(assets)
+      for (const asset of assets) staged.delete(asset.relPath)
+    }
     try {
-      signal.throwIfAborted()
-      const prepared = await this.io({ kind: 'asset', id, path, mime, maxBytes, cancelled: cancelled.flag.buffer as SharedArrayBuffer }, progress)
-      signal.throwIfAborted()
-      if (!prepared) corrupt()
-      const { sha256, bytes, width, height } = prepared
-      const existing = this.findAsset.get(sha256, 'copy')?.rel_path as string | undefined
-      commit({
-        sha256, relPath: existing ?? id, mime, bytes, width, height,
-        originalName: basename(path), storage: 'copy'
-      })
-      if (existing) await this.io({ kind: 'cleanup', id }).catch(console.error)
+      if (typeof files === 'function') await files(stage)
+      else await stage(files)
     } catch (error) {
-      await this.io({ kind: 'cleanup', id }).catch(console.error)
       if (signal.aborted) throw new AppError('PAGEM_CANCELLED', '已取消导入。')
       fileError(error)
     } finally {
+      for (const id of staged) await this.io({ kind: 'cleanup', id }).catch(console.error)
       cancelled.release()
       this.active--
     }

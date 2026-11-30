@@ -3,6 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type JSX, type KeyboardEve
 import type { Edge, ReactFlowInstance, ReactFlowProps, Viewport, XYPosition } from '@xyflow/react'
 import { MAP_NODE_SIZE } from '@shared/mindmap'
 import { MindMapCanvas, type CanvasNode } from './MindMapCanvas'
+import { useReadingPosition } from '../lib/reading'
 import { MapTool, MindMapTools } from './MindMapTools'
 
 export const mapFitOptions = { padding: 0.2, maxZoom: 1 }
@@ -29,12 +30,24 @@ interface Props {
   viewTools?: ReactNode
   overlay?: ReactNode
   readOnly?: boolean
+  facetId?: string
 }
 
 export function MindMapView({
   canvas, flow, host, onKeyDown, searchNodes, searchLabel = t("查找节点"), onLocate,
-  mode, onMode, edit, arrange, viewTools, overlay, readOnly
+  mode, onMode, edit, arrange, viewTools, overlay, readOnly, facetId
 }: Props): JSX.Element {
+  const [initialized, setInitialized] = useState(false)
+  const recordReading = useReadingPosition(facetId ?? '', Boolean(facetId && initialized), (position) => {
+    if (position?.kind === 'mindmap') void flow.current?.setViewport({ x: position.x, y: position.y, zoom: position.zoom })
+  })
+  const move = async (action: (map: NonNullable<typeof flow.current>) => Promise<boolean>): Promise<void> => {
+    const map = flow.current
+    if (map) {
+      await action(map)
+      recordReading({ kind: 'mindmap', ...map.getViewport() })
+    }
+  }
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
@@ -103,9 +116,9 @@ export function MindMapView({
         viewport={(
           <>
             {viewTools}
-            <MapTool icon="zoomIn" label={t("放大导图")} onClick={() => void flow.current?.zoomIn()} />
-            <MapTool icon="zoomOut" label={t("缩小导图")} onClick={() => void flow.current?.zoomOut()} />
-            <MapTool icon="fit" label={t("适应导图大小")} onClick={() => void flow.current?.fitView(mapFitOptions)} />
+            <MapTool icon="zoomIn" label={t("放大导图")} onClick={() => void move((map) => map.zoomIn())} />
+            <MapTool icon="zoomOut" label={t("缩小导图")} onClick={() => void move((map) => map.zoomOut())} />
+            <MapTool icon="fit" label={t("适应导图大小")} onClick={() => void move((map) => map.fitView(mapFitOptions))} />
           </>
         )}
       />
@@ -113,7 +126,11 @@ export function MindMapView({
         <div className={readOnly ? 'map-canvas graph-canvas' : 'map-canvas'}>
           <MindMapCanvas minZoom={0.08} fitView fitViewOptions={mapFitOptions}
             zoomOnDoubleClick={false} edgesReconnectable={false} deleteKeyCode={null}
-            {...canvas} nodes={nodes} onInit={(instance) => { flow.current = instance }}
+            {...canvas} nodes={nodes} onInit={(instance) => { flow.current = instance; setInitialized(true) }}
+            onMoveEnd={(event, viewport) => {
+              canvas.onMoveEnd?.(event, viewport)
+              if (event) recordReading({ kind: 'mindmap', ...viewport })
+            }}
             {...(readOnly ? { nodesDraggable: false, nodesConnectable: false, elementsSelectable: false, edgesFocusable: false } : {})}
           />
         </div>

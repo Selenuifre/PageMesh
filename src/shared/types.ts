@@ -288,6 +288,7 @@ export interface FacetContent {
   content: string
   updatedAt: number
   asset?: AssetRef
+  originalAsset?: AssetRef
   web?: WebMeta
   embed?: EmbedMeta
   aiGenerated?: boolean
@@ -297,6 +298,7 @@ export interface PageDetail extends PageSummary {
   content: string
   facets: FacetSummary[]
   asset?: AssetRef
+  originalAsset?: AssetRef
   web?: WebMeta
   embed?: EmbedMeta
   aiGenerated?: boolean
@@ -337,6 +339,22 @@ export interface TextExcerptSelector {
   nodeId?: string
   messageId?: string
   rects?: Rect[]
+  segments?: Array<{ index: number; rects: Rect[] }>
+}
+
+export interface TextMark {
+  id: string
+  selector: TextExcerptSelector
+}
+
+export interface MarkStyle {
+  underline: 'solid' | 'wavy'
+  underlineColor: string
+  highlightColor: string
+}
+
+export const DEFAULT_MARK_STYLE: MarkStyle = {
+  underline: 'solid', underlineColor: '#A46122', highlightColor: '#E7B750'
 }
 
 export interface ImageExcerptSelector {

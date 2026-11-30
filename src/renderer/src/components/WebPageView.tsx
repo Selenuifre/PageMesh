@@ -131,7 +131,7 @@ export function WebPageView({
   if (web.mode === 'bookmark') return <BookmarkView name={page.name} web={web} onOpenExternal={onOpenExternal} />
 
   if (archived && archive) {
-    return <PdfViewer name={page.name} asset={archive} onExcerpt={onExcerpt} />
+    return <PdfViewer name={page.name} facetId={page.facetId} asset={archive} onExcerpt={onExcerpt} />
   }
 
   return (

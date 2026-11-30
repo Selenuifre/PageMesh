@@ -1,62 +1,75 @@
-import { useEffect } from 'react'
-import type { RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 
 export interface TextSelection {
   text: string
   range: Range
-  rect: DOMRect
+  menuAt?: { x: number; y: number }
 }
 
-/**
- * 在指定容器内取文本选区，并给出选区位置。
- * 点击浮层本身不会清除选区，否则「摘录」按钮来不及点击。
- */
 export function useTextSelection(
   containerRef: RefObject<HTMLElement | null>,
   onSelect: (selection: TextSelection | null) => void
 ): void {
+  const update = useRef(onSelect)
+  update.current = onSelect
   useEffect(() => {
-    const read = (): void => {
-      const container = containerRef.current
+    const container = containerRef.current
+    if (!container) return
+    let frame = 0
+    let dragging = false
+    const owns = (node: Node | null): boolean => Boolean(node && container.contains(node))
+    const read = (menuAt?: TextSelection['menuAt']): boolean => {
       const selection = window.getSelection()
-      if (!container || !selection || selection.rangeCount === 0 || selection.isCollapsed) {
-        onSelect(null)
-        return
+      if (!selection?.rangeCount || selection.isCollapsed || !owns(selection.anchorNode) || !owns(selection.focusNode)) {
+        update.current(null)
+        return false
       }
-      const range = selection.getRangeAt(0)
-      if (!container.contains(range.commonAncestorContainer)) {
-        onSelect(null)
-        return
-      }
-      const text = selection.toString().replace(/\s+/g, ' ').trim()
+      const range = selection.getRangeAt(0).cloneRange()
+      const text = selection.toString().trim()
       if (!text) {
-        onSelect(null)
-        return
+        update.current(null)
+        return false
       }
-      onSelect({ text: text.slice(0, 20000), range: range.cloneRange(), rect: range.getBoundingClientRect() })
+      update.current({ text, range, menuAt })
+      return true
     }
-
-    const onUp = (event: MouseEvent): void => {
-      const target = event.target
-      if (target instanceof Element && target.closest('.quote-menu')) return
-      window.setTimeout(read, 0)
+    const schedule = (): void => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => { if (!dragging) read() })
     }
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key.startsWith('Arrow') || event.key === 'Shift') return
-      window.setTimeout(read, 0)
+    const pointerDown = (event: PointerEvent): void => {
+      if (event.button !== 0 || (event.target instanceof Element && event.target.closest('.quote-menu'))) return
+      dragging = owns(event.target as Node)
+      update.current(null)
     }
-    const onSelectionChange = (): void => {
+    const pointerUp = (): void => {
+      if (dragging) { dragging = false; schedule() }
+    }
+    const contextMenu = (event: MouseEvent): void => {
+      const menuAt = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined
+      if (read(menuAt)) event.preventDefault()
+    }
+    const selectionChanged = (): void => {
       const selection = window.getSelection()
-      if (!selection || selection.isCollapsed) onSelect(null)
+      if (!selection || selection.isCollapsed || !owns(selection.anchorNode)) update.current(null)
     }
-
-    document.addEventListener('mouseup', onUp)
-    document.addEventListener('keyup', onKey)
-    document.addEventListener('selectionchange', onSelectionChange)
+    const keyUp = (event: KeyboardEvent): void => {
+      if (owns(event.target as Node) || owns(window.getSelection()?.anchorNode ?? null)) schedule()
+    }
+    window.addEventListener('pointerdown', pointerDown)
+    window.addEventListener('pointerup', pointerUp)
+    window.addEventListener('pointercancel', pointerUp)
+    document.addEventListener('keyup', keyUp)
+    document.addEventListener('selectionchange', selectionChanged)
+    container.addEventListener('contextmenu', contextMenu)
     return () => {
-      document.removeEventListener('mouseup', onUp)
-      document.removeEventListener('keyup', onKey)
-      document.removeEventListener('selectionchange', onSelectionChange)
+      cancelAnimationFrame(frame)
+      window.removeEventListener('pointerdown', pointerDown)
+      window.removeEventListener('pointerup', pointerUp)
+      window.removeEventListener('pointercancel', pointerUp)
+      document.removeEventListener('keyup', keyUp)
+      document.removeEventListener('selectionchange', selectionChanged)
+      container.removeEventListener('contextmenu', contextMenu)
     }
-  }, [containerRef, onSelect])
+  }, [containerRef])
 }

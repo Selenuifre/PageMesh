@@ -91,12 +91,12 @@ const steps = [
     en: {
       title: 'Start from the source',
       body: 'An annotation has its own page and stays linked to the original passage, image, or screenshot.',
-      actions: ['Highlight a passage and choose Excerpt. For a visual on a webpage, choose Screenshot for AI Annotation and drag to select the relevant area.', 'Continue to preview the exact image, pick a model that accepts images, and add a prompt if you like. The Source button on the result returns you to the webpage.']
+      actions: ['Select a passage and right-click. Use Excerpt for a linked note or Mark for an in-place highlight. For a webpage image, use Screenshot for AI Annotation.', 'Continue to preview the exact image, pick a model that accepts images, and add a prompt if you like. The Source button on the result returns you to the webpage.']
     },
     'zh-CN': {
       title: '从原文出发',
       body: '注释会独立成页，同时保留原段落、图片或截图的出处。',
-      actions: ['选中一段文字后点「摘录」。如果要解释网页上的图表，点「截图并添加 AI 注释」，拖动框选相关区域。', '继续后，预览即将发送的图片，选择支持图片的模型，也可以填写提示词。生成结果中的「原文」可返回网页。']
+      actions: ['选中文字后右键。「摘录」会创建一张能返回原文的注释页，「标记」会在原处高亮。网页上的图表可以用「截图并添加 AI 注释」。', '继续后，预览即将发送的图片，选择支持图片的模型，也可以填写提示词。生成结果中的「原文」可返回网页。']
     }
   },
   {
@@ -104,12 +104,12 @@ const steps = [
     en: {
       title: 'Save a copy to share',
       body: 'A saved copy is an editable .pagem with your attachments and AI chat history. Your API keys and browser sessions stay on this device.',
-      actions: ['Use File → Save Copy… and choose a new location. The recipient can open that file directly in PageMesh 1.0.0.', 'To send just one document or video, use Export Current File in its content page header.']
+      actions: ['Use File → Save Copy… and choose a new location. The recipient can open the file directly. Reading progress stays on your device.', 'To send just one document or video, use Export Current File in its content page header.']
     },
     'zh-CN': {
       title: '保存并分享笔记副本',
       body: '副本是一份可编辑的 .pagem 文件，包含附件和 AI 对话记录。API 密钥和浏览器会话保存在本机。',
-      actions: ['选择「文件 → 保存副本…」，再选一个新位置。接收方可用 PageMesh 1.0.0 直接打开。', '如果只想分享一份文档或视频，点相应内容页标题栏的「导出当前文件」。']
+      actions: ['选择「文件 → 保存副本…」，再选一个新位置。接收方可直接打开副本，阅读位置留在自己的设备上。', '如果只想分享一份文档或视频，点相应内容页标题栏的「导出当前文件」。']
     }
   },
   {

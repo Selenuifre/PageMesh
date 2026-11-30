@@ -7,6 +7,8 @@ import { pruneLayoutPages } from '../shared/openRules'
 import { nextPageName, normalizeName, OVERVIEW_PAGE_NAME, uniquePageName, validateName } from '../shared/naming'
 import { RELATION_LABEL, toStorageEdge } from '../shared/relations'
 import { assetUrl } from '../shared/assets'
+import { DEFAULT_MARK_STYLE, type MarkStyle, type TextMark, type TextExcerptSelector } from '../shared/types'
+import type { ReadingCheckpoint } from '../shared/reading'
 import { buildExcerptContent } from '../shared/excerpt'
 import { detectImportFormat, urlVideoName } from '../shared/import'
 import { isPublisherUrl, parseWebUrl } from '../shared/web'
@@ -147,8 +149,19 @@ export interface ImportPageInput {
   name: string
   format: PageFormat
   asset?: AssetInput
+  originalAsset?: AssetInput
   content?: string
 }
+
+interface AnnotationVersion {
+  facetId: string
+  relationId: string
+  content: string
+  aiGenerated: boolean
+  generated: string
+}
+
+const annotationHistory = new Map<string, AnnotationVersion[]>()
 
 const MAX_PAGE_CONTENT = 5 * 1024 * 1024
 const MAX_SUMMARY = 4000
@@ -282,7 +295,7 @@ export class Store {
   private lastTimestamp = 0
   private undoStack: UndoEntry[] = []
 
-  constructor(private readonly db: Db) {}
+  constructor(private readonly db: Db, private readonly documentKey = "") {}
 
   private nextTs(): number {
     this.lastTimestamp = Math.max(Date.now(), this.lastTimestamp + 1)
@@ -758,8 +771,11 @@ export class Store {
     }
   }
 
-  private facetExtras(format: PageFormat, metaRaw: string | null): Pick<FacetContent, 'web' | 'embed' | 'aiGenerated'> {
+  private facetExtras(format: PageFormat, metaRaw: string | null): Pick<FacetContent, 'web' | 'embed' | 'aiGenerated' | 'originalAsset'> {
     const meta = this.parseMeta(metaRaw ?? '{}')
+    if (format === 'pptx' && typeof meta.originalAssetId === 'string') {
+      return { originalAsset: this.assetRefById(meta.originalAssetId) }
+    }
     if (format !== 'web' && format !== 'embed') {
       return format === 'markdown' && meta.aiGenerated === true ? { aiGenerated: true } : {}
     }
@@ -860,6 +876,7 @@ export class Store {
 
     this.tx(() => {
       const assetId = input.asset ? this.ensureAsset(input.asset) : null
+      const meta = input.originalAsset ? { originalAssetId: this.ensureAsset(input.originalAsset) } : {}
       this.db
         .prepare(
           `INSERT INTO pages (id, notebook_id, name, name_norm, summary, created_at, updated_at, meta)
@@ -869,7 +886,7 @@ export class Store {
       this.db
         .prepare(
           `INSERT INTO facets (id, page_id, format, content_ref, content_inline, mime, meta, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, '{}', ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           facetId,
@@ -878,6 +895,7 @@ export class Store {
           assetId,
           content,
           input.asset?.mime ?? (input.format === 'markdown' ? 'text/markdown' : null),
+          JSON.stringify(meta),
           ts,
           ts
         )
@@ -1821,6 +1839,92 @@ export class Store {
     })
   }
 
+  private localValue(key: string): unknown {
+    const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key)
+    return row ? JSON.parse(String(row.value)) : null
+  }
+
+  private saveLocalValue(key: string, value: unknown): void {
+    this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      .run(key, JSON.stringify(value))
+  }
+
+  getReading(identity: string, facetId: string): ReadingCheckpoint | null {
+    return this.localValue('reading:' + identity + ':' + facetId) as ReadingCheckpoint | null
+  }
+
+  saveReading(identity: string, facetId: string, value: ReadingCheckpoint): void {
+    const previous = this.getReading(identity, facetId)
+    if (!previous || previous.observedAt <= value.observedAt) this.saveLocalValue('reading:' + identity + ':' + facetId, value)
+  }
+
+  getMarkStyle(): MarkStyle {
+    return (this.localValue('marks.style') as MarkStyle | null) ?? DEFAULT_MARK_STYLE
+  }
+
+  saveMarkStyle(style: MarkStyle): MarkStyle {
+    this.saveLocalValue('marks.style', style)
+    return style
+  }
+
+  private facetMetadata(facetId: string): Record<string, unknown> {
+    this.getFacet(facetId)
+    const value = this.db.prepare('SELECT meta FROM facets WHERE id = ?').get(facetId)?.meta
+    return this.parseMeta(String(value ?? '{}'))
+  }
+
+  listTextMarks(facetId: string): TextMark[] {
+    const marks = this.facetMetadata(facetId).textMarks
+    return Array.isArray(marks) ? marks as TextMark[] : []
+  }
+
+  changeTextMarks(facetId: string, selector: TextExcerptSelector, removeId?: string): TextMark[] {
+    return this.tx(() => {
+      const meta = this.facetMetadata(facetId)
+      const marks = Array.isArray(meta.textMarks) ? meta.textMarks as TextMark[] : []
+      if (!removeId && marks.some((mark) => JSON.stringify(mark.selector) === JSON.stringify(selector))) return marks
+      if (!removeId && marks.length >= 2000) throw new AppError('MARK_LIMIT', '此内容页已达到标记数量上限。')
+      const next = removeId ? marks.filter(({ id }) => id !== removeId) : [...marks, { id: newId(), selector }]
+      this.db.prepare('UPDATE facets SET meta = ? WHERE id = ?').run(JSON.stringify({ ...meta, textMarks: next }), facetId)
+      return next
+    })
+  }
+
+  private annotationHistoryKey(excerptId: string): string {
+    return this.documentKey + ':' + excerptId
+  }
+
+  canUndoAnnotation(excerptId: string): boolean {
+    return Boolean(annotationHistory.get(this.annotationHistoryKey(excerptId))?.length)
+  }
+
+  undoAnnotation(excerptId: string, facetId: string, authorize: (id: string) => void, expectedRevision?: number) {
+    const key = this.annotationHistoryKey(excerptId)
+    const history = annotationHistory.get(key)
+    const prior = history?.at(-1)
+    if (!history || !prior) throw new AppError('AI_EXCERPT', '没有可撤回的注释版本。')
+    const result = this.tx(() => {
+      const { target, relationId } = this.annotationSource(excerptId, facetId)
+      authorize(target.pageId)
+      if (target.facetId !== prior.facetId || relationId !== prior.relationId) {
+        throw new AppError('AI_EXCERPT', '注释页已变动')
+      }
+      if (target.content !== prior.generated && expectedRevision !== target.updatedAt) {
+        return { conflict: target.updatedAt } as const
+      }
+      this.updateContent(target.facetId, prior.content)
+      const meta = this.facetMetadata(target.facetId)
+      this.db.prepare('UPDATE facets SET meta = ? WHERE id = ?').run(
+        JSON.stringify({ ...meta, aiGenerated: prior.aiGenerated }), target.facetId)
+      return { result: { page: this.getPage(target.pageId), relation: this.relationEdgeById(relationId, target.pageId) } }
+    })
+    if ('result' in result) {
+      history.pop()
+      if (!history.length) annotationHistory.delete(key)
+    }
+    return result
+  }
+
   annotationSource(excerptId: string, sourceFacetId: string) {
     const row = this.db.prepare(`SELECT e.id, e.kind, e.text, e.selector, e.snapshot_asset,
       e.annotation_facet, e.annotation_page, s.name AS source_name, s.id AS source_page, r.id AS relation_id
@@ -1845,7 +1949,7 @@ export class Store {
   }
 
   replaceAiAnnotation(excerptId: string, sourceFacetId: string, expected: ReturnType<Store['annotationSource']>, content: string): ExcerptResult {
-    return this.tx(() => {
+    const result = this.tx(() => {
       const current = this.annotationSource(excerptId, sourceFacetId)
       const { target, relationId } = current
       if (target.facetId !== expected.target.facetId || target.pageId !== expected.target.pageId ||
@@ -1858,6 +1962,17 @@ export class Store {
         JSON.stringify({ ...this.parseMeta(String(meta ?? '{}')), aiGenerated: true }), target.facetId)
       return { page: this.getPage(target.pageId), relation: this.relationEdgeById(relationId, target.pageId) }
     })
+    const key = this.annotationHistoryKey(excerptId)
+    const history = annotationHistory.get(key) ?? []
+    history.push({
+      facetId: expected.target.facetId,
+      relationId: expected.relationId,
+      content: expected.target.content,
+      aiGenerated: Boolean(expected.target.aiGenerated),
+      generated: content
+    })
+    annotationHistory.set(key, history)
+    return result
   }
 
   private deleteExcerptPage(notebookId: string, pageId: string, excerptId: string): void {

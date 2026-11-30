@@ -48,15 +48,15 @@ export const guide: Record<Language, Chapter[]> = {
         'If the pane shows a browser selector, choose an installed browser and select Browse Here. It uses that browser’s existing profile. On supported publishers, Reading Mode opens the article in PageMesh’s own reader.',
         'Use the outward-arrow icon in the page header to open the URL in the external browser.'
       ],
-      tip: 'A local video can be up to 20 GiB. Images can be up to 64 MiB and 64 megapixels, with no side over 32,768 pixels. A PDF, DOCX, or PPTX can be up to 512 MiB. A notebook can grow to 32 GiB.'
+      tip: 'Importing a PowerPoint 97–2003 .ppt requires LibreOffice. PageMesh embeds both the original and a read-only preview. Recipients can read it offline. A local video can be up to 20 GiB. Images can be up to 64 MiB and 64 megapixels, with no side over 32,768 pixels. Each PDF, DOCX, PPT, or PPTX can be up to 512 MiB. A notebook can grow to 32 GiB.'
     },
     {
       title: 'Share a notebook or export one file',
       intro: 'Save Copy is for handing over the whole notebook. Export Current File saves just the selected content page or attachment.',
       steps: [
         'In the notebook window, choose File → Save Copy…, then choose a new filename and location. Continue editing your original as usual after the copy finishes.',
-        'The copy contains the notebook’s pages, relationships, annotations, local attachments, and AI chat history. API keys, the password vault, global settings, and browser sessions stay on your device.',
-        'The recipient can open the copy directly with PageMesh 1.0.0. Local material is available offline. Websites and linked videos still use the recipient’s internet connection and login.',
+        'The copy contains the notebook’s pages, relationships, marks, annotations, local attachments, and AI chat history. Reading progress, API keys, the password vault, global settings, and browser sessions stay on your device.',
+        'The recipient can open the copy directly with PageMesh. Local material is available offline. Websites and linked videos still use the recipient’s internet connection and login.',
         'To export just one item, open its content page and select Export Current File in the header. Markdown exports the current text. Word exports a document with PageMesh annotations appended. Images, local videos, PDFs, and PowerPoint files can be saved in their original format.'
       ],
       tip: 'You can copy a .pagem in File Explorer after closing its editing windows. If PageMesh quit unexpectedly, reopen the file in place to let it recover, then close it before copying. Use Save Copy for a shareable copy that excludes deleted pages.'
@@ -78,7 +78,9 @@ export const guide: Record<Language, Chapter[]> = {
       steps: [
         'Select a sentence in your Markdown notes or in a supported document viewer. In a mind map, select a node. For an imported image, use Region to draw a rectangle. For a local video, pause at the frame you want.',
         'Choose Excerpt to copy the selection into a new page, or Generate AI Annotation to send the selection and an optional prompt to your configured model.',
-        'Click the small annotation marker on the source to open the result. Use Source on the result to return. Right-click the marker to regenerate the existing annotation.'
+        'Click the small annotation marker on the source to open the result. Use Source on the result to return. Right-click the marker to regenerate the existing annotation. The original stays visible during generation. Choose Undo Regeneration from the marker menu to restore the previous version before quitting PageMesh.',
+        'For a highlight in place, right-click a text selection and choose Mark. Use the two mark arrows in the content page header to jump between marks. Select the same passage to remove the mark. Settings → Mark Settings controls the highlight and underline.',
+        'When you close and reopen a content page, PageMesh resumes your reading position on this device. A video opens at the last position and stays paused.'
       ]
     },
     {
@@ -179,15 +181,15 @@ export const guide: Record<Language, Chapter[]> = {
         '如果窗格出现浏览器选择器，选择一款已安装的浏览器并点「在此浏览」。浏览器会沿用已有配置。支持的出版方页面也可以切换到「长文阅读」。',
         '需要在外部浏览器打开时，点击页面标题栏的斜向箭头。'
       ],
-      tip: '单个本地视频上限 20 GiB，单张图片上限 64 MiB 和 6400 万像素，单边不得超过 32768 像素。PDF、DOCX、PPTX 单个上限 512 MiB，整本笔记上限 32 GiB。'
+      tip: '导入 PowerPoint 97–2003 的 .ppt 文件需要本机安装 LibreOffice。PageMesh 会嵌入原件和只读预览，接收方可离线阅读。单个本地视频上限 20 GiB，单张图片上限 64 MiB 和 6400 万像素，单边不得超过 32768 像素。PDF、DOCX、PPT/PPTX 单个上限 512 MiB，整本笔记上限 32 GiB。'
     },
     {
       title: '分享整本笔记或导出单个文件',
       intro: '「保存副本」可分享整本笔记。「导出当前文件」适合只另存某一张内容页或某一个附件。',
       steps: [
         '在笔记本窗口选择「文件 → 保存副本…」，再指定一个新的文件名和位置。副本保存完成后，你可以继续在原笔记本中工作。',
-        '副本包含页面、关系、注释、本地附件和 AI 对话记录。API 密钥、密码库、全局设置和浏览器会话保存在你自己的设备上。',
-        '接收方可用 PageMesh 1.0.0 直接打开副本。本地资料可以离线阅读，网页和网络视频仍使用接收方自己的网络和登录状态。',
+        '副本包含页面、关系、标记、注释、本地附件和 AI 对话记录。阅读进度、API 密钥、密码库、全局设置和浏览器会话保存在你自己的设备上。',
+        '接收方可用 PageMesh 直接打开副本。本地资料可以离线阅读，网页和网络视频仍使用接收方自己的网络和登录状态。',
         '只需要其中一份资料时，打开其内容页，点击标题栏的「导出当前文件」。Markdown 导出当前正文，Word 导出时可附上 PageMesh 注释，图片、本地视频、PDF 和演示文稿可按原格式另存。'
       ],
       tip: '关闭编辑窗口后，也可以在文件资源管理器中复制 .pagem。如果程序曾异常退出，请先在原位置重新打开文件完成恢复，关闭后再复制。要分享一份已排除删除页面的笔记，请用「保存副本」。'
@@ -209,7 +211,9 @@ export const guide: Record<Language, Chapter[]> = {
       steps: [
         '在 Markdown 或支持选择文字的文档中选中一句话。也可以选中思维导图节点，在导入的图片中用「区域」框选，或在本地视频中暂停到某一帧。',
         '选「摘录」会把选中的内容复制到新页面。选「生成 AI 注释」会将选区和可选提示词发送给配置好的模型。',
-        '通过资料页上的注释标记打开结果，再用结果页的「原文」返回。右键标记可以重新生成原有注释。'
+        '通过资料页上的注释标记打开结果，再用结果页的「原文」返回。右键菱形标识可以重新生成原有注释，生成期间可继续阅读上一版。退出 PageMesh 前，可用同一个菜单的「撤回重新生成」恢复上一版。',
+        '只想高亮时，右键选区并选择「标记」。内容页标题栏的两个标记箭头可以逐处跳转。再次选择同一段即可移除标记。「设置 → 标记设置」可调整高亮和下划线。',
+        '关闭再打开内容页时，PageMesh 会在本机恢复上次阅读位置。视频恢复到上次时间点并保持暂停。'
       ]
     },
     {

@@ -43,6 +43,7 @@ interface NotebookMenusProps {
   onBackground: () => void
   onAiSettings: () => void
   onAiAnnotationSettings: () => void
+  onMarkSettings: () => void
   onLanguage: () => void
   onTour: () => void
   onGuide: () => void
@@ -71,6 +72,7 @@ export function NotebookMenus({
   onBackground,
   onAiSettings,
   onAiAnnotationSettings,
+  onMarkSettings,
   onLanguage,
   onTour,
   onGuide
@@ -162,6 +164,7 @@ export function NotebookMenus({
       { label: t('语言'), action: onLanguage },
       { label: t("工作区背景"), action: onBackground },
       { label: t("配置 API"), action: onAiSettings },
+      { label: t("标记设置"), action: onMarkSettings },
       { label: t("AI 自动注释"), action: onAiAnnotationSettings },
       { label: t("密码管理器"), action: onVault, keyHint: 'Ctrl+Shift+K' }
     ],

@@ -21,6 +21,7 @@ import { MarkdownPage } from './MarkdownPage'
 import { AiChatPage } from './AiChatPage'
 import { AiMarkdown } from './AiMarkdown'
 import { useAiWorkspace } from './AiWorkspace'
+import { TextMarkContext, usePaneTextMarks } from './TextMarks'
 import { ExcerptMarkScope } from './ExcerptMarks'
 import { DocumentView, type ExcerptDraft } from './DocumentView'
 import { RelationChips, RELATION_MIME, type RelationDraft } from './RelationChips'
@@ -36,6 +37,7 @@ import {
   IconExport,
   IconKey,
   IconLayers,
+  IconMarkJump,
   IconMovePageLeft,
   IconMovePageRight,
   IconPlus,
@@ -77,6 +79,7 @@ export interface PaneProps {
   onOpenPage: (pageId: string) => void
   onOpenAnnotation: (pageId: string, facetId: string) => void
   onRegenerateAnnotation: (source: PageDetail, mark: ExcerptMark) => void
+  onUndoAnnotation: (source: PageDetail, mark: ExcerptMark) => void
   onDelete: (id: string) => void
   onFormat: (detail: PageDetail) => void
   onClosePage: (paneId: string) => void
@@ -84,7 +87,7 @@ export interface PaneProps {
   onEditSummary: (pageId: string) => void
   onSaveContent: (pageId: string, facetId: string, content: string) => Promise<void>
   onExcerpt: (source: PageDetail, draft: ExcerptDraft, ai?: boolean) => void
-  aiNote?: { id: string; text: string }
+  aiNote?: { id: string; text: string; regenerating?: boolean }
   onRelink: (assetId: string) => void
   onWebExcerpt: (source: PageDetail, ai?: boolean) => void
   onWebScreenshot: (source: PageDetail, ai?: boolean) => void
@@ -134,6 +137,7 @@ export function Pane({
   onOpenPage,
   onOpenAnnotation,
   onRegenerateAnnotation,
+  onUndoAnnotation,
   onDelete,
   onFormat,
   onClosePage,
@@ -156,6 +160,9 @@ export function Pane({
   onDropRelation
 }: PaneProps): JSX.Element {
   const { onToast, onReferenceOverlay } = useAiWorkspace()
+  const hasTextMarks = Boolean(detail && !poppedOut && !detail.isOverview &&
+    (['markdown', 'docx', 'pptx', 'pdf'].includes(detail.format) || detail.web?.archive))
+  const textMarks = usePaneTextMarks(hasTextMarks ? detail?.facetId : undefined, onToast)
   const [renaming, setRenaming] = useState(false)
   const [draftName, setDraftName] = useState(page?.name ?? '')
   const [dropTarget, setDropTarget] = useState(false)
@@ -380,6 +387,12 @@ export function Pane({
                   </button>
                 </>
               ) : null}
+              {hasTextMarks ? <div className="mark-navigation no-drag" role="group" aria-label={t("标记")}>
+                <button type="button" className="pane-icon-btn" title={t("跳转至上一处标记")} aria-label={t("跳转至上一处标记")}
+                  disabled={!textMarks.navigation.previous} onClick={() => textMarks.navigation.move(-1)}><IconMarkJump /></button>
+                <button type="button" className="pane-icon-btn" title={t("跳转至下一处标记")} aria-label={t("跳转至下一处标记")}
+                  disabled={!textMarks.navigation.next} onClick={() => textMarks.navigation.move(1)}><IconMarkJump next /></button>
+              </div> : null}
               {canExport && !aiNote && !poppedOut ? (
                 <button className="pane-icon-btn" title={t('导出当前文件')} aria-label={t('导出当前文件')}
                   disabled={exporting} onClick={() => void exportFile()}>
@@ -413,10 +426,12 @@ export function Pane({
         </div>
       </header>
 
-      <div className={`pane-body${backdrop ? ' has-page-wallpaper' : ''}`} inert={windowOpening}>
+      <div className={`pane-body${backdrop ? ' has-page-wallpaper' : ''}`} inert={windowOpening} data-mark-wave={hasTextMarks && textMarks.wave} style={hasTextMarks ? textMarks.style : undefined}>
         {backdrop ? <div className="page-wallpaper" aria-hidden="true" /> : null}
+        <TextMarkContext.Provider value={textMarks.context}>
         <ExcerptMarkScope facetId={poppedOut ? undefined : detail?.facetId} revision={graphRevision} onOpen={onOpenAnnotation}
           onMenuOverlay={onReferenceOverlay}
+          onUndo={(mark) => { if (detail) onUndoAnnotation(detail, mark) }}
           onRegenerate={(mark) => { if (detail) onRegenerateAnnotation(detail, mark) }}>
         {!page ? (
           <EmptyPane onOpenList={onOpenList} onCreatePage={onCreatePage} />
@@ -437,7 +452,7 @@ export function Pane({
               onOpenPage={onOpenPage}
             />
           </Suspense>
-        ) : aiNote ? (
+        ) : aiNote && !aiNote.regenerating ? (
           <div className="ai-note-preview">
             <div className="ai-chat-bar">
               <span role="status">{t("正在生成注释…")}</span>
@@ -446,12 +461,18 @@ export function Pane({
             <div className="ai-note-content"><AiMarkdown content={normalizeAnnotationMarkdown(aiNote.text, true)} onError={onToast} /></div>
           </div>
         ) : detail.format === 'markdown' ? (
+          <>
+          {aiNote?.regenerating ? <div className="ai-chat-bar annotation-regenerating">
+            <span role="status">{t("正在生成注释…")}</span>
+            <button className="text-btn" onClick={() => void window.pagemesh.ai.cancel(aiNote.id)}>{t("停止生成")}</button>
+          </div> : null}
           <MarkdownPage
             key={`${detail.id}:${detail.facetId}`}
             page={detail}
             onSave={(content) => onSaveContent(detail.id, detail.facetId, content)}
             onExcerpt={(excerpt, ai) => onExcerpt(detail, excerpt, ai)}
           />
+          </>
         ) : detail.format === 'chat' ? (
           <AiChatPage key={detail.facetId} page={detail} />
         ) : detail.format === 'mindmap' ? (
@@ -476,6 +497,7 @@ export function Pane({
           </Suspense>
         )}
         </ExcerptMarkScope>
+        </TextMarkContext.Provider>
       </div>
 
       {!detached ? <div className="pane-resize no-drag" onPointerDown={frame.onResizeStart} title={t("调整窗格大小")} /> : null}

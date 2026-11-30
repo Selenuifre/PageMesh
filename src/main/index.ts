@@ -238,6 +238,10 @@ function createWindow(document?: DocumentSession, page?: PageWindowContext, titl
       .filter((entry) => entry.document === document && !entry.window.isDestroyed())
       .map(({ window }) => window),
     loadDocument: () => document ? loadDocument(document, page) : null,
+    annotationWindow: (pageId) => {
+      const candidates = [...windows.values()].filter((entry) => entry.document === document && !entry.window.isDestroyed())
+      return (candidates.find((entry) => entry.page?.pageId === pageId) ?? candidates.find((entry) => !entry.page))?.window
+    },
     openDocument: async (pathOrId, recent) => {
       const path = recent ? recentEntries().find(({ id }) => id === pathOrId)?.path : pathOrId
       if (!path) throw new AppError('PAGEM_MISSING', '找不到笔记文件。')

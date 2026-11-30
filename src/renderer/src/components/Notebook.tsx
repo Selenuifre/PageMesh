@@ -56,6 +56,8 @@ import { AiSettings } from './AiSettings'
 import { AiAnnotationDialog, type AiAnnotationDraft } from './AiAnnotationDialog'
 import { AiWorkspaceContext } from './AiWorkspace'
 import { AiAnnotationSettings } from './AiAnnotationSettings'
+import { HelpDialog } from './HelpDialog'
+import { MarkSettings } from './MarkSettings'
 import { LanguageDialog } from './LanguageDialog'
 import { UserGuide } from './UserGuide'
 import { WebCaptureDialog } from './WebCaptureDialog'
@@ -109,6 +111,8 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
   const [languageOpen, setLanguageOpen] = useState(false)
   const [guidePaneId, setGuidePaneId] = useState<string>()
   const [workspaceMenu, setWorkspaceMenu] = useState<WorkspaceMenuState | null>(null)
+  const [markSettingsOpen, setMarkSettingsOpen] = useState(false)
+  const [annotationConflict, setAnnotationConflict] = useState<{ source: PageDetail; mark: ExcerptMark; revision: number }>()
   const [backgroundOpen, setBackgroundOpen] = useState(false)
   const [background, setBackground] = useState<WorkspaceBackground>({ color: '', opacity: 0.25 })
   const closeWorkspaceMenu = useCallback(() => setWorkspaceMenu(null), [])
@@ -133,7 +137,7 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
   const [aiAnnotationDraft, setAiAnnotationDraft] = useState<AiAnnotationDraft | null>(null)
   const [webCapture, setWebCapture] = useState<{ source: PageDetail; dataUrl: string } | null>(null)
   const capturingWeb = useRef(false)
-  const [aiNote, setAiNote] = useState<{ id: string; facetId: string; text: string } | null>(null)
+  const [aiNote, setAiNote] = useState<{ id: string; facetId: string; text: string; regenerating?: boolean } | null>(null)
   const [detachedIds, setDetachedIds] = useState<string[] | null>(null)
   const [openingWindow, setOpeningWindow] = useState<string | null>(null)
   const aiAnnotationRequest = useRef<string | null>(null)
@@ -676,7 +680,7 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
   const applyImportResult = useCallback(
     (result: ImportResult, destination?: PageDestination) => {
       if (result.pages.length === 0) {
-        showToast(result.errors[0]?.message ?? t("没有可导入的文件"))
+        showToast(result.errors[0] ? systemMessage(result.errors[0].message) : t("没有可导入的文件"))
         return
       }
       const known = new Set(pagesRef.current.map((page) => page.id))
@@ -828,6 +832,23 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
     }
   }, [showExcerpt, showToast, undoStructure])
 
+  const undoAnnotation = async (source: PageDetail, mark: ExcerptMark, expectedRevision?: number): Promise<void> => {
+    try {
+      await flushEditors([mark.facetId])
+      const response = await unwrap(window.pagemesh.excerpts.undoRegeneration({
+        facetId: source.facetId, excerptId: mark.id, expectedRevision
+      }))
+      if ('conflict' in response) {
+        setAnnotationConflict({ source, mark, revision: response.conflict })
+        return
+      }
+      setAnnotationConflict(undefined)
+      recordExcerpt(response.result)
+      await refreshOpenDetails([response.result.page.id], true)
+      showToast(t("已恢复上一版注释"))
+    } catch (cause) { showToast(errorMessage(cause)) }
+  }
+
   const regenerateAnnotation = (source: PageDetail, mark: ExcerptMark): void => {
     if (aiAnnotationRequest.current) showToast(t("请等待当前 AI 注释生成结束"))
     else setAiAnnotationDraft({ source, mark })
@@ -855,7 +876,7 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
         void showExcerpt(event.result, source.id)
       } else if (event.type === 'delta') {
         text += event.text
-        if (previewFacetId) setAiNote({ id, facetId: previewFacetId, text })
+        if (previewFacetId && !regeneration) setAiNote({ id, facetId: previewFacetId, text })
       }
     })
     setAiAnnotationDraft(null)
@@ -863,19 +884,22 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
       if (regeneration) {
         await flushEditors([regeneration.facetId])
         if (aiAnnotationRequest.current !== id) return
-        if (!layoutRef.current.panes.some(({ pageId, facetId }) => pageId === regeneration.pageId && facetId === regeneration.facetId) &&
+        if (!detached && !detachedIds?.includes(regeneration.pageId) && !layoutRef.current.panes.some(({ pageId, facetId }) => pageId === regeneration.pageId && facetId === regeneration.facetId) &&
             !openBeside(regeneration.pageId, regeneration.facetId, source.id)) {
           await openPage(regeneration.pageId, 'relation', undefined, regeneration.facetId)
         }
         if (aiAnnotationRequest.current !== id) return
-        setAiNote({ id, facetId: regeneration.facetId, text: '' })
+        setAiNote({ id, facetId: regeneration.facetId, text: '', regenerating: true })
+        if (detached || detachedIds?.includes(regeneration.pageId)) {
+          showToast(t("正在生成注释…"), { label: t("停止生成"), run: () => void window.pagemesh.ai.cancel(id) })
+        }
       }
       const response = await unwrap(window.pagemesh.ai.run({ id, providerId, job }))
       if (response.kind !== 'annotation' || aiAnnotationRequest.current !== id) return
       if (regeneration) {
         recordExcerpt(response.result)
         await refreshOpenDetails([response.result.page.id], true)
-        showToast(t("已替换注释内容"))
+        showToast(t("已替换注释内容"), { label: t("撤回重新生成"), run: () => void undoAnnotation(source, regeneration) })
         return
       }
       if (pendingPageId) recordExcerpt(response.result)
@@ -1423,7 +1447,7 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
 
   const overlayOpen = Boolean(tourOpen) || Boolean(pageList) || relationPanelOpen || Boolean(summaryPageId) || Boolean(linkDestination) || Boolean(menuOpen) || vaultOpen || Boolean(openingWindow)
     || aiSettingsOpen || aiAnnotationSettingsOpen || referenceOverlays > 0 || Boolean(aiAnnotationDraft)
-    || backgroundOpen || Boolean(workspaceMenu) || Boolean(formatPage) || Boolean(webCapture) || languageOpen || (!detached && tourOpen)
+    || markSettingsOpen || Boolean(annotationConflict) || backgroundOpen || Boolean(workspaceMenu) || Boolean(formatPage) || Boolean(webCapture) || languageOpen || (!detached && tourOpen)
 
   useEffect(() => {
     void window.pagemesh.web.setObscured(overlayOpen)
@@ -1515,6 +1539,7 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
           onVault={openVaultManager}
           onBackground={() => setBackgroundOpen(true)}
           onAiSettings={() => setAiSettingsOpen(true)}
+          onMarkSettings={() => setMarkSettingsOpen(true)}
           onAiAnnotationSettings={() => setAiAnnotationSettingsOpen(true)}
           onLanguage={() => setLanguageOpen(true)}
           onTour={onTour}
@@ -1592,6 +1617,7 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
                     format: facet.format,
                     content: facet.content,
                     asset: facet.asset,
+                    originalAsset: facet.originalAsset,
                     web: facet.web,
                     embed: facet.embed,
                     aiGenerated: facet.aiGenerated,
@@ -1622,6 +1648,7 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
                 onOpenPage={(pageId) => void openPage(pageId, 'graph')}
                 onOpenAnnotation={(pageId, facetId) => void openPage(pageId, 'relation', pane.id, facetId)}
                 onRegenerateAnnotation={regenerateAnnotation}
+                onUndoAnnotation={(source, mark) => void undoAnnotation(source, mark)}
                 onDelete={(id) => void deletePage(id)}
                 onFormat={setFormatPage}
                 onClosePage={detached ? onExit : closePage}
@@ -1661,6 +1688,19 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
           }} />
       ) : null}
 
+      {markSettingsOpen ? <MarkSettings onClose={() => setMarkSettingsOpen(false)} /> : null}
+      {annotationConflict ? <HelpDialog className="format-change" label={t("恢复上一版注释")} onClose={() => setAnnotationConflict(undefined)}>
+        <header><strong>{t("恢复上一版注释")}</strong></header>
+        <p>{t("重新生成后，这条注释已被编辑。恢复上一版会覆盖这些编辑。")}</p>
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-ghost" data-initial-focus onClick={() => setAnnotationConflict(undefined)}>{t("取消")}</button>
+          <button type="button" className="btn btn-primary" onClick={() => {
+            const { source, mark, revision } = annotationConflict
+            setAnnotationConflict(undefined)
+            void undoAnnotation(source, mark, revision)
+          }}>{t("恢复上一版注释")}</button>
+        </div>
+      </HelpDialog> : null}
       {backgroundOpen ? <WorkspaceBackgroundEditor background={background} onChange={setBackground}
         onClose={() => setBackgroundOpen(false)} /> : null}
       {languageOpen ? <LanguageDialog onClose={() => setLanguageOpen(false)} /> : null}
@@ -1801,7 +1841,8 @@ export function Notebook({ open, detached, theme, onToggleTheme, onExit, onSaveC
 
       {importing && importProgress && <div className="toast" role="status">
         <span>{importProgress.name}</span>
-        <progress value={importProgress.bytes} max={importProgress.total} aria-label={t('导入进度')} />
+        <progress value={importProgress.total ? importProgress.bytes : undefined} max={importProgress.total || undefined}
+          aria-label={t('导入进度')} />
         <button className="toast-action" onClick={() => void window.pagemesh.files.cancelImport()}>{t('取消')}</button>
       </div>}
       {toast && !(importing && importProgress) ? (

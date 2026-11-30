@@ -5,7 +5,10 @@ import { AI_LIMITS, type AiChat, type AiJob, type AiProviderOptions } from '@sha
 import { AI_OPERATION_PERMISSIONS, AI_OPERATION_PERMISSION_OPTIONS, type AiOperationPermission, type AiOperationReceipt } from '@shared/ai-operation'
 import type { PageDetail } from '@shared/types'
 import { errorMessage, unwrap } from '../lib/api'
+import { useReadingPosition } from '../lib/reading'
 import { flushEditors } from '../lib/contentSave'
+import { PaperLight } from './PaperLight'
+import { IconArrowUpRight, IconBranch, IconKey, IconLayers, IconSearch, IconSparkle, IconUndo, IconClose } from './icons'
 import { AiMarkdown } from './AiMarkdown'
 import { AiProviderSelect } from './AiSettings'
 import { ExcerptPin, useExcerptMarks } from './ExcerptMarks'
@@ -40,6 +43,15 @@ export function AiChatPage({ page }: { page: PageDetail }): JSX.Element {
   const composeRef = useRef<HTMLTextAreaElement>(null)
   const stickToBottom = useRef(true)
   const facetId = page.facetId
+  const recordReading = useReadingPosition(facetId, Boolean(chat), (position) => {
+    const list = scroller.current
+    if (!list || position?.kind !== 'chat') return
+    stickToBottom.current = position.bottom
+    const anchor = [...list.querySelectorAll<HTMLElement>('[data-message-id]')]
+      .find((message) => message.dataset.messageId === position.messageId)
+    if (position.bottom || !anchor) list.scrollTop = list.scrollHeight
+    else list.scrollTop += anchor.getBoundingClientRect().top - list.getBoundingClientRect().top + position.offset
+  })
 
   const refresh = useCallback(async (): Promise<AiChat | undefined> => {
     const version = ++syncVersion.current
@@ -270,11 +282,17 @@ export function AiChatPage({ page }: { page: PageDetail }): JSX.Element {
         aria-label={t("对话记录")}
         onScroll={() => {
           const list = scroller.current
-          if (list) stickToBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48
+          if (!list) return
+          stickToBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48
+          const top = list.getBoundingClientRect().top
+          const anchor = [...list.querySelectorAll<HTMLElement>('[data-message-id]')]
+            .find((message) => message.getBoundingClientRect().bottom > top)
+          recordReading({ kind: 'chat', bottom: stickToBottom.current, messageId: anchor?.dataset.messageId ?? '',
+            offset: anchor ? top - anchor.getBoundingClientRect().top : 0 })
         }}
       >
         {chat?.messages.map((message, messageIndex) => (
-          <article key={message.id} className={`ai-message is-${message.role}`}>
+          <article key={message.id} data-message-id={message.id} className={`ai-message is-${message.role}`}>
             <header>
               <span>{message.role === 'user' ? (message.operationRequest ? t("你 · 操作 PageMesh") : t("你")) : message.model || 'AI'}</span>
               {marks.filter(({ selector }) => selector.type === 'text' && selector.messageId === message.id)
@@ -398,53 +416,57 @@ export function AiChatPage({ page }: { page: PageDetail }): JSX.Element {
             }
           }}
         />
-        <div className="ai-actions">
+        <div className="ai-actions ai-control-deck">
+          <PaperLight />
+          <label className="ai-deck-selector">
+          <IconBranch />
           <select className="ai-select ai-compose-select" aria-label={t("对话模式")} value={mode} disabled={running || operationBusy || savingOptions}
             onChange={(event) => setMode(event.target.value === 'operation' ? 'operation' : 'chat')}>
             <option value="chat">{t("对话")}</option>
             <option value="operation">{t("操作 PageMesh")}</option>
           </select>
-          {operating ? <select className="ai-select ai-compose-select" aria-label={t("AI 操作权限")} value={operationPermission}
+          </label>
+          {operating ? <label className="ai-deck-selector"><IconKey /><select className="ai-select ai-compose-select" aria-label={t("AI 操作权限")} value={operationPermission}
             title={t(AI_OPERATION_PERMISSION_OPTIONS[operationPermission].description)} disabled={running || operationBusy || savingOptions}
             onChange={(event) => void changePermission(event.target.value as AiOperationPermission)}>
             {AI_OPERATION_PERMISSIONS.map((permission) => <option key={permission} value={permission}>
               {t(AI_OPERATION_PERMISSION_OPTIONS[permission].label)}
             </option>)}
-          </select> : (
+          </select></label> : (
             <>
-              <button type="button" className="btn btn-ghost btn-sm ai-search-toggle" aria-pressed={provider?.webSearch === true}
+              <button type="button" className="ai-deck-control ai-search-toggle" aria-pressed={provider?.webSearch === true}
                 disabled={optionsDisabled} onClick={() => void changeProviderOptions({ webSearch: !provider?.webSearch })}>
-                {t("联网搜索")}
+                <IconSearch />{t("联网搜索")}
               </button>
-              <select className="ai-select ai-compose-select" aria-label={t("推理强度")} disabled={optionsDisabled}
+              <label className="ai-deck-selector"><IconSparkle /><select className="ai-select ai-compose-select" aria-label={t("推理强度")} disabled={optionsDisabled}
                 value={provider?.deepThinking ? 'high' : 'default'}
                 onChange={(event) => void changeProviderOptions({ deepThinking: event.target.value === 'high' })}>
                 <option value="default">{t("推理强度 · 默认")}</option>
                 <option value="high">{t("推理强度 · 高")}</option>
-              </select>
+              </select></label>
             </>
           )}
           <button
             type="button"
-            className="text-btn"
+            className="ai-deck-control"
             onClick={() => setContextOpen(!contextOpen)}
             aria-expanded={contextOpen}
             disabled={running}
           >
-            {t("参考页面")}{validContextIds.length ? ` (${validContextIds.length})` : ''}
+            <IconLayers />{t("参考页面")}{validContextIds.length ? ` (${validContextIds.length})` : ''}
           </button>
           {lastMessage && !operating && !lastMessage.operation && !lastMessage.operationRequest && !running ? (
-            <button type="button" className="text-btn" disabled={!chosen || savingOptions} onClick={() => void send(true)}>
-              {lastMessage.role === 'assistant' ? t("重新生成") : t("重试回复")}
+            <button type="button" className="ai-deck-control ai-deck-utility" disabled={!chosen || savingOptions} onClick={() => void send(true)}>
+              <IconUndo />{lastMessage.role === 'assistant' ? t("重新生成") : t("重试回复")}
             </button>
           ) : null}
           {running ? (
-            <button type="button" className="btn btn-ghost btn-sm" disabled={stopping} onClick={stop}>
-              {t("停止生成")}
+            <button type="button" className="ai-deck-control ai-deck-primary is-stop" disabled={stopping} onClick={stop}>
+              <IconClose />{t("停止生成")}
             </button>
           ) : (
-            <button type="submit" className="btn btn-primary btn-sm" disabled={!chat || !chosen || !question.trim() || operationBusy || savingOptions}>
-              {t("发送")}
+            <button type="submit" className="ai-deck-control ai-deck-primary" disabled={!chat || !chosen || !question.trim() || operationBusy || savingOptions}>
+              <IconArrowUpRight />{t("发送")}
             </button>
           )}
         </div>
